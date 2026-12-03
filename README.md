@@ -54,3 +54,39 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# Frelio
+
+Frelio is an Expo and React Native starter for managing freelance clients, projects and finances.
+
+## Run locally
+
+```bash
+npm install
+npx expo start
+```
+
+Scan the QR code with Expo Go, or press `a` for an Android emulator or `i` for an iOS simulator. On Windows, an iOS simulator requires a separate Mac; Expo Go on an iPhone can connect to the development server.
+
+## Supabase setup
+
+Copy `.env.example` to `.env` and enter your Supabase project URL and publishable key:
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Restart Expo after changing environment variables. The client is exported from `src/config/supabase.ts` and remains `null` until both values are set. Only use a Supabase publishable key in the app; keep secret keys on a server.
+
+## Structure
+
+- `src/app/` — Expo Router layouts and screens. `(tabs)/` contains Home, Projects, Clients, Finances and More.
+- `src/components/` — reusable dashboard cards, screen primitives and UI components.
+- `src/config/` — external service configuration, including Supabase.
+- `src/constants/` — palette, spacing and theme values.
+- `src/hooks/` — shared React hooks.
+- `src/services/` — sample dashboard data and later API/service logic.
+- `src/types/` — shared TypeScript models.
+- `assets/` — app icons and images.
+
+Dashboard amounts and activity are sample data in `src/services/sample-data.ts`.

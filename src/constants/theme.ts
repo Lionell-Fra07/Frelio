@@ -1,65 +1,35 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
 import '@/global.css';
 
-import { Platform } from 'react-native';
+export const Palette = {
+  navy: '#14263D',
+  navySoft: '#203954',
+  blue: '#6D8FAF',
+  teal: '#63B8A8',
+  tealLight: '#E7F5F1',
+  background: '#F5F7FA',
+  surface: '#FFFFFF',
+  text: '#17283D',
+  muted: '#738197',
+  border: '#E8EDF2',
+  warning: '#C8894E',
+  warningLight: '#FBF1E7',
+  red: '#C96565',
+} as const;
+
+export const ThemeColors = {
+  navy: '#14263D', navySoft: '#203954', blue: '#6D8FAF', teal: '#63B8A8', tealLight: '#E7F5F1',
+  background: '#F5F7FA', surface: '#FFFFFF', text: '#17283D', muted: '#738197', border: '#E8EDF2',
+  warning: '#C8894E', warningLight: '#FBF1E7', red: '#C96565',
+} as const;
 
 export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
+  light: { text: Palette.text, background: Palette.background, backgroundElement: '#EEF2F6', backgroundSelected: '#DDE6EE', textSecondary: Palette.muted },
+  dark: { text: '#F3F6FA', background: '#101A27', backgroundElement: '#1D2B3C', backgroundSelected: '#30445A', textSecondary: '#A9B6C5' },
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export const Fonts = { mono: 'monospace' } as const;
 
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
-
-export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
-} as const;
-
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+export const Spacing = { half: 2, one: 4, two: 8, three: 12, four: 16, five: 20, six: 24, seven: 32 } as const;
+export const BottomTabInset = 64;
+export const MaxContentWidth = 720;
