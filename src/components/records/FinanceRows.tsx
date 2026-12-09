@@ -1,0 +1,43 @@
+import { View } from 'react-native';
+import { Badge, Card, Row, T, layout } from '@/components/ui/primitives';
+import { usePalette } from '@/hooks/use-theme';
+import type { Expense, Invoice } from '@/types/workspace';
+import { amount, clientName, dateLabel, money, invoiceStatus } from '@/services/ledger';
+import { edit, openInvoice } from '@/services/navigation';
+import { useWorkspace } from '@/services/workspace';
+export function InvoiceCard({ invoice: i }: { invoice: Invoice }) {
+  const { records } = useWorkspace(),
+    p = usePalette();
+  return (
+    <Card onPress={() => openInvoice(i.id)} label={'Open ' + i.number}>
+      <View style={layout.between}>
+        <View style={layout.flex}>
+          <T variant="heading">{i.number}</T>
+          <T variant="small" muted>
+            {clientName(records, i.clientId)}
+          </T>
+        </View>
+        <Badge value={invoiceStatus(i)} />
+      </View>
+      <T variant="value">{money(amount(i), i.currency)}</T>
+      <T variant="small" color={p.muted}>
+        Issued {dateLabel(i.issue)} · Due {dateLabel(i.due)}
+      </T>
+    </Card>
+  );
+}
+export function ExpenseCard({ expense: e }: { expense: Expense }) {
+  const { records } = useWorkspace(),
+    project = records.projects.find((p) => p.id === e.projectId);
+  return (
+    <Card>
+      <Row
+        icon="expense"
+        title={e.name}
+        sub={[e.category, dateLabel(e.date), project?.name].filter(Boolean).join(' · ')}
+        end={<T variant="heading">{money(e.amount, e.currency)}</T>}
+        onPress={() => edit('expense', { id: e.id })}
+      />
+    </Card>
+  );
+}

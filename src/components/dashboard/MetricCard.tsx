@@ -1,12 +1,44 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { AppIcon, Card } from '@/components/ui/primitives';
-import { ThemeColors } from '@/constants/theme';
-
-const tones = { teal: ThemeColors.teal, amber: ThemeColors.warning, blue: ThemeColors.blue };
-const backgrounds = { teal: ThemeColors.tealLight, amber: ThemeColors.warningLight, blue: '#EDF3F8' };
-
-export function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: 'chart.bar' | 'doc.text' | 'briefcase' | 'person.2'; tone: keyof typeof tones }) {
-  return <Card style={styles.card}><View style={[styles.icon, { backgroundColor: backgrounds[tone] }]}><AppIcon name={icon} size={17} color={tones[tone]} /></View><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text><Text style={styles.note}>{note}</Text></Card>;
+import { View, useWindowDimensions } from 'react-native';
+import { usePalette } from '@/hooks/use-theme';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { Card, T, layout } from '@/components/ui/primitives';
+export function MetricCard({
+  label,
+  value,
+  note,
+  icon,
+  tone = 'teal',
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: IconName;
+  tone?: 'teal' | 'amber' | 'blue';
+}) {
+  const { width } = useWindowDimensions();
+  const p = usePalette(),
+    bg = tone === 'teal' ? p.tint : tone === 'amber' ? p.sand : p.mist;
+  return (
+    <Card style={{ flexGrow: 1, flexBasis: 130, minWidth: 130, padding: 16, gap: 9 }}>
+      <View style={layout.between}>
+        <View
+          style={{ alignSelf: 'flex-start', padding: 8, borderRadius: 10, backgroundColor: bg }}
+        >
+          <Icon name={icon} size={18} color={p[tone]} />
+        </View>
+      </View>
+      <T variant="small" muted>
+        {label}
+      </T>
+      <T
+        variant="value"
+        style={(width < 380 || value.length > 10) && { fontSize: 21, lineHeight: 28 }}
+      >
+        {value}
+      </T>
+      <T variant="small" muted>
+        {note}
+      </T>
+    </Card>
+  );
 }
-
-const styles = StyleSheet.create({ card: { padding: 14, minHeight: 146, flex: 1 }, icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }, label: { color: ThemeColors.muted, fontSize: 12, fontWeight: '500' }, value: { color: ThemeColors.text, fontSize: 23, fontWeight: '700', marginTop: 4 }, note: { color: ThemeColors.muted, fontSize: 10, marginTop: 5 } });

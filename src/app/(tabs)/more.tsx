@@ -1,2 +1,134 @@
-import { PlaceholderScreen } from '@/components/ui/PlaceholderScreen';
-export default function MoreScreen() { return <PlaceholderScreen title="More" subtitle="Your workspace and account." icon="gearshape" emptyTitle="Make Frelio yours" body="Workspace settings, preferences and help will live here." />; }
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import Constants from 'expo-constants';
+import { useWorkspace } from '@/services/workspace';
+import { useAuth } from '@/services/auth';
+import { settings } from '@/services/navigation';
+import {
+  Avatar,
+  Button,
+  Card,
+  Choices,
+  Header,
+  Row,
+  Screen,
+  Section,
+  T,
+  layout,
+} from '@/components/ui/primitives';
+export default function More() {
+  const { state, profile, update, notify } = useWorkspace(),
+    demo = state.mode === 'demo';
+  const { user, signOut } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
+  const switchMode = () => {
+    update((s) => ({ ...s, mode: s.mode === 'demo' ? 'personal' : 'demo', onboarded: true }));
+    notify(demo ? 'Personal workspace opened' : 'Demo workspace opened');
+  };
+  return (
+    <Screen>
+      <Header
+        title="More"
+        eyebrow={demo ? 'Demo workspace' : 'Local workspace'}
+        subtitle="Your profile, business and preferences."
+      />
+      <Card>
+        <View style={layout.row}>
+          <Avatar name={profile.name} size={54} />
+          <View style={layout.flex}>
+            <T variant="section">{profile.name || 'My profile'}</T>
+            <T muted>{profile.title || 'Independent professional'}</T>
+          </View>
+        </View>
+        {!!profile.business && <T variant="label">{profile.business}</T>}
+        {!!profile.email && (
+          <T muted variant="small">
+            {profile.email}
+          </T>
+        )}
+        <Button label="Edit profile" icon="edit" secondary onPress={() => settings('profile')} />
+      </Card>
+      <Card>
+        <Section title="Workspace" />
+        <Row
+          icon="business"
+          title="Business settings"
+          sub={profile.business || 'Billing contact and address'}
+          onPress={() => settings('business')}
+        />
+        <Row
+          icon="invoice"
+          title="Invoice preferences"
+          sub={profile.currency + ' · ' + profile.terms + '-day terms'}
+          onPress={() => settings('invoicing')}
+        />
+        <Row
+          icon="bell"
+          title="Notification preferences"
+          sub="Local reminder settings"
+          onPress={() => settings('notifications')}
+        />
+      </Card>
+      <Card>
+        <Section title="Appearance" />
+        <Choices
+          options={['System', 'Light', 'Dark'] as const}
+          value={state.preferences.appearance}
+          onChange={(appearance) =>
+            update((s) => ({ ...s, preferences: { ...s.preferences, appearance } }))
+          }
+        />
+      </Card>
+      <Card>
+        <Section title={demo ? 'Demo workspace' : 'Personal workspace'} />
+        <T muted>
+          {demo
+            ? 'These sample records are saved separately from your own work.'
+            : 'Your personal records are saved on this device.'}
+        </T>
+        <Button
+          secondary
+          label={demo ? 'Open personal workspace' : 'Explore demo workspace'}
+          icon="swap"
+          onPress={switchMode}
+        />
+        <Row title="Workspace introduction" onPress={() => router.push('/onboarding')} />
+      </Card>
+      <Card>
+        <Section title="Support & information" />
+        {[
+          ['Help and support', 'help'],
+          ['Privacy policy', 'privacy'],
+          ['Terms of service', 'terms'],
+          ['About Frelio', 'about'],
+        ].map(([name, key]) => (
+          <Row key={key} title={name} onPress={() => settings(key)} />
+        ))}
+        <T variant="small" muted>
+          Frelio · Version {Constants.expoConfig?.version ?? '1.0.0'}
+        </T>
+      </Card>
+      <Card>
+        <Section title="Account" />
+        {!!user?.email && <T muted variant="small">{user.email}</T>}
+        {!!signOutError && <T accessibilityRole="alert" color="#A24044" variant="small">{signOutError}</T>}
+        <Button
+          label="Sign out"
+          danger
+          loading={signingOut}
+          disabled={signingOut}
+          onPress={async () => {
+            if (signingOut) return;
+            setSignOutError('');
+            setSigningOut(true);
+            const result = await signOut();
+            setSigningOut(false);
+            if (result.error) setSignOutError(result.error);
+          }}
+        />
+      </Card>
+    </Screen>
+  );
+}

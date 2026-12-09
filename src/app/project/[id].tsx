@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useWorkspace } from '@/services/workspace';
+import { dateLabel, money, progress, clientName } from '@/services/ledger';
+import { edit, openTask, openClient, openInvoice } from '@/services/navigation';
+import { statuses, type Project } from '@/types/workspace';
+import {
+  Back,
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Header,
+  IconButton,
+  Missing,
+  Row,
+  Screen,
+  Section,
+  T,
+  Tap,
+  back,
+  layout,
+} from '@/components/ui/primitives';
+import { Confirm, Sheet } from '@/components/ui/fields';
+import { ProgressBar, ProjectArt } from '@/components/records/ProjectCard';
+import { TaskCheck } from '@/components/records/TaskCheck';
+export default function ProjectDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>(),
+    { records, change } = useWorkspace(),
+    [menu, setMenu] = useState<'actions' | 'status' | 'delete' | null>(null);
+  const p = records.projects.find((v) => v.id === id);
+  if (!p) return <Missing />;
+  const invoices = records.invoices.filter((i) => i.projectId === p.id);
+  const setStatus = (status: Project['status']) => {
+    change(
+      (r) => ({
+        ...r,
+        projects: r.projects.map((v) =>
+          v.id === id
+            ? {
+                ...v,
+                status,
+                tasks:
+                  status === 'Completed' ? v.tasks.map((t) => ({ ...t, done: true })) : v.tasks,
+              }
+            : v,
+        ),
+      }),
+      'project',
+      'Project marked ' + status.toLowerCase(),
+    );
+    setMenu(null);
+  };
+  return (
+    <Screen detail>
+      <View style={layout.between}>
+        <Back fallback="/projects" />
+        <IconButton icon="dots" label="Project actions" onPress={() => setMenu('actions')} />
+      </View>
+      <ProjectArt seed={id} size={58} />
+      <Header title={p.name} subtitle={p.description} eyebrow="Project" />
+      <View style={layout.wrap}>
+        <Badge value={p.status} />
+        <Badge value={p.priority} />
+      </View>
+      <Card>
+        <Row
+          title="Client"
+          sub={clientName(records, p.clientId)}
+          onPress={p.clientId ? () => openClient(p.clientId) : undefined}
+        />
+        <Row title="Schedule" sub={dateLabel(p.start) + ' → ' + dateLabel(p.due)} icon="calendar" />
+        <Row title="Budget" end={<T>{money(p.budget, p.currency)}</T>} />
+        <Row title="Project progress" end={<T>{progress(p)}%</T>} />
+        <ProgressBar value={progress(p)} />
+      </Card>
+      <Card>
+        <Section
+          title="Task checklist"
+          action="Add task"
+          onPress={() => edit('task', { projectId: id })}
+        />
+        {p.tasks.map((t) => (
+          <View key={t.id} style={layout.row}>
+            <TaskCheck task={t} projectId={id} />
+            <Tap
+              onPress={() => openTask(t.id, id)}
+              style={[layout.flex, { minHeight: 44, justifyContent: 'center' }]}
+            >
+              <T variant="label" style={{ textDecorationLine: t.done ? 'line-through' : 'none' }}>
+                {t.name}
+              </T>
+              <T variant="small" muted>
+                {t.priority} · {dateLabel(t.due)}
+              </T>
+            </Tap>
+          </View>
+        ))}
+        {!p.tasks.length && (
+          <Empty
+            icon="task"
+            title="No tasks yet"
+            body="Add the next step for this project."
+            action="Add task"
+            onPress={() => edit('task', { projectId: id })}
+          />
+        )}
+      </Card>
+      <Card>
+        <Section title="Milestones" />
+        {p.milestones.length ? (
+          p.milestones.map((v, i) => <Row key={i} icon="flag" title={v} />)
+        ) : (
+          <T muted>Add milestones in project details.</T>
+        )}
+        <Section title="Project notes" />
+        <T muted>{p.notes || 'No project notes yet.'}</T>
+      </Card>
+      <Card>
+        <Section
+          title="Related invoices"
+          action={p.clientId ? 'Create invoice' : undefined}
+          onPress={() => edit('invoice', { clientId: p.clientId, projectId: id })}
+        />
+        {invoices.length ? (
+          invoices.map((i) => (
+            <Row key={i.id} icon="invoice" title={i.number} onPress={() => openInvoice(i.id)} />
+          ))
+        ) : (
+          <T muted>No invoices linked to this project.</T>
+        )}
+      </Card>
+      {menu === 'actions' && (
+        <Sheet title="Project actions" close={() => setMenu(null)}>
+          <Row
+            icon="edit"
+            title="Edit project"
+            onPress={() => {
+              setMenu(null);
+              edit('project', { id });
+            }}
+          />
+          <Row icon="swap" title="Change status" onPress={() => setMenu('status')} />
+          {p.status !== 'Completed' && (
+            <Row icon="check" title="Mark completed" onPress={() => setStatus('Completed')} />
+          )}
+          <Row
+            icon="plus"
+            title="Add task"
+            onPress={() => {
+              setMenu(null);
+              edit('task', { projectId: id });
+            }}
+          />
+          <Button danger label="Delete project" onPress={() => setMenu('delete')} />
+        </Sheet>
+      )}
+      {menu === 'status' && (
+        <Sheet title="Change status" close={() => setMenu(null)}>
+          {statuses.map((s) => (
+            <Row key={s} title={s} onPress={() => setStatus(s)} />
+          ))}
+        </Sheet>
+      )}
+      {menu === 'delete' && (
+        <Confirm
+          title="Delete project?"
+          body="This removes the project and its tasks. Its invoices and expenses stay in your financial records."
+          close={() => setMenu(null)}
+          onConfirm={() => {
+            change(
+              (r) => ({
+                ...r,
+                projects: r.projects.filter((v) => v.id !== id),
+                invoices: r.invoices.map((i) => (i.projectId === id ? { ...i, projectId: '' } : i)),
+                expenses: r.expenses.map((e) => (e.projectId === id ? { ...e, projectId: '' } : e)),
+              }),
+              'project',
+              'Project deleted',
+            );
+            back('/projects');
+          }}
+        />
+      )}
+    </Screen>
+  );
+}

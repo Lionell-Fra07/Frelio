@@ -1,0 +1,336 @@
+import { useState, type ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, TextInput, View, type TextInputProps } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
+import { usePalette } from '@/hooks/use-theme';
+import { Icon } from './Icon';
+import { Button, IconButton, T, Tap, layout } from './primitives';
+import { iso, validDate } from '@/services/ledger';
+
+export function Field({
+  label,
+  error,
+  ...props
+}: TextInputProps & { label: string; error?: string }) {
+  const p = usePalette();
+  return (
+    <View style={{ gap: 6 }}>
+      <T variant="label">{label}</T>
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={p.muted}
+        {...props}
+        style={{
+          borderWidth: 1,
+          borderColor: error ? p.danger : p.border,
+          borderRadius: 12,
+          minHeight: props.multiline ? 90 : 48,
+          paddingHorizontal: 13,
+          paddingVertical: 11,
+          backgroundColor: p.surface,
+          color: p.ink,
+          fontFamily: 'DMRegular',
+          fontSize: 16,
+          textAlignVertical: props.multiline ? 'top' : 'center',
+        }}
+      />
+      {!!error && (
+        <T accessibilityRole="alert" color={p.danger} variant="small">
+          {error}
+        </T>
+      )}
+    </View>
+  );
+}
+export function Search({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  const p = usePalette();
+  return (
+    <View
+      style={[
+        layout.row,
+        {
+          backgroundColor: p.surface,
+          borderColor: p.border,
+          borderWidth: 1,
+          borderRadius: 12,
+          paddingHorizontal: 13,
+        },
+      ]}
+    >
+      <Icon name="search" color={p.muted} size={18} />
+      <TextInput
+        accessibilityLabel={placeholder}
+        placeholder={placeholder}
+        placeholderTextColor={p.muted}
+        value={value}
+        onChangeText={onChange}
+        style={{ flex: 1, minHeight: 46, color: p.ink, fontFamily: 'DMRegular', fontSize: 15 }}
+      />
+      {!!value && (
+        <Tap label="Clear search" onPress={() => onChange('')} style={{ padding: 10 }}>
+          <Icon name="close" size={16} />
+        </Tap>
+      )}
+    </View>
+  );
+}
+export function Sheet({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const p = usePalette(),
+    reduced = useReducedMotion();
+  return (
+    <Modal transparent visible onRequestClose={close} animationType={reduced ? 'none' : 'fade'}>
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          backgroundColor: '#07192388',
+        }}
+      >
+        <Pressable
+          accessibilityLabel="Dismiss dialog"
+          onPress={close}
+          style={{ position: 'absolute', inset: 0 }}
+        />
+        <SafeAreaView
+          edges={['bottom', 'left', 'right']}
+          accessibilityViewIsModal
+          style={{
+            width: '100%',
+            maxWidth: 540,
+            maxHeight: '85%',
+            backgroundColor: p.surface,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            padding: 20,
+            gap: 12,
+          }}
+        >
+          <View style={layout.between}>
+            <T variant="section">{title}</T>
+            <IconButton icon="close" label="Close dialog" onPress={close} />
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 10, paddingBottom: 16 }}
+          >
+            {children}
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
+export function Select({
+  label,
+  value,
+  options,
+  onChange,
+  error,
+}: {
+  label: string;
+  value: string;
+  options: readonly { id: string; name: string }[];
+  onChange: (v: string) => void;
+  error?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const p = usePalette();
+  return (
+    <View style={{ gap: 6 }}>
+      <T variant="label">{label}</T>
+      <Tap
+        label={label + ', ' + (options.find((v) => v.id === value)?.name || 'Select')}
+        onPress={() => setOpen(true)}
+        style={[
+          layout.between,
+          {
+            minHeight: 48,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: error ? p.danger : p.border,
+            paddingHorizontal: 13,
+            backgroundColor: p.surface,
+          },
+        ]}
+      >
+        <T>{options.find((v) => v.id === value)?.name || 'Select…'}</T>
+        <Icon name="down" size={16} />
+      </Tap>
+      {!!error && (
+        <T color={p.danger} variant="small">
+          {error}
+        </T>
+      )}
+      {open && (
+        <Sheet title={label} close={() => setOpen(false)}>
+          {options.map((o) => (
+            <Tap
+              key={o.id}
+              onPress={() => {
+                onChange(o.id);
+                setOpen(false);
+              }}
+              style={[
+                layout.between,
+                {
+                  minHeight: 46,
+                  paddingHorizontal: 12,
+                  backgroundColor: value === o.id ? p.tint : p.surface,
+                  borderRadius: 10,
+                },
+              ]}
+            >
+              <T>{o.name}</T>
+              {value === o.id && <Icon name="check" color={p.teal} />}
+            </Tap>
+          ))}
+        </Sheet>
+      )}
+    </View>
+  );
+}
+export const optionsOf = (values: readonly string[]) => values.map((name) => ({ id: name, name }));
+export function DateField({
+  label,
+  value,
+  onChange,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+}) {
+  const p = usePalette();
+  const [month, setMonth] = useState<Date | null>(null);
+  const first = month ? new Date(month.getFullYear(), month.getMonth(), 1) : new Date();
+  const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return (
+    <View style={{ gap: 6 }}>
+      <T variant="label">{label}</T>
+      <Tap
+        label={label}
+        onPress={() => setMonth(validDate(value) ? new Date(value + 'T12:00:00') : new Date())}
+        style={[
+          layout.between,
+          {
+            borderWidth: 1,
+            borderColor: error ? p.danger : p.border,
+            borderRadius: 12,
+            backgroundColor: p.surface,
+            minHeight: 48,
+            paddingHorizontal: 13,
+          },
+        ]}
+      >
+        <T>{value || 'Choose a date'}</T>
+        <Icon name="calendar" size={17} />
+      </Tap>
+      {error && (
+        <T color={p.danger} variant="small">
+          {error}
+        </T>
+      )}
+      {month && (
+        <Sheet title={label} close={() => setMonth(null)}>
+          <View style={layout.between}>
+            <IconButton
+              icon="back"
+              label="Previous month"
+              onPress={() => setMonth(new Date(first.getFullYear(), first.getMonth() - 1, 1))}
+            />
+            <T variant="heading">
+              {first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            </T>
+            <IconButton
+              icon="right"
+              label="Next month"
+              onPress={() => setMonth(new Date(first.getFullYear(), first.getMonth() + 1, 1))}
+            />
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+              <T
+                key={'day' + i}
+                muted
+                variant="small"
+                style={{ width: '14.28%', textAlign: 'center' }}
+              >
+                {d}
+              </T>
+            ))}
+            {Array.from({ length: first.getDay() + count }, (_, i) => {
+              const day = i - first.getDay() + 1;
+              if (day < 1) return <View key={i} style={{ width: '14.28%' }} />;
+              const date = iso(new Date(first.getFullYear(), first.getMonth(), day));
+              return (
+                <Tap
+                  key={i}
+                  label={date}
+                  onPress={() => {
+                    onChange(date);
+                    setMonth(null);
+                  }}
+                  style={{
+                    width: '14.28%',
+                    minHeight: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 10,
+                    backgroundColor: date === value ? p.tint : 'transparent',
+                  }}
+                >
+                  <T>{day}</T>
+                </Tap>
+              );
+            })}
+          </View>
+          <Button
+            secondary
+            label="Clear date"
+            onPress={() => {
+              onChange('');
+              setMonth(null);
+            }}
+          />
+        </Sheet>
+      )}
+    </View>
+  );
+}
+export function Confirm({
+  title,
+  body,
+  onConfirm,
+  close,
+}: {
+  title: string;
+  body: string;
+  onConfirm: () => void;
+  close: () => void;
+}) {
+  return (
+    <Sheet title={title} close={close}>
+      <T muted>{body}</T>
+      <Button danger label="Delete" icon="trash" onPress={onConfirm} />
+      <Button secondary label="Cancel" onPress={close} />
+    </Sheet>
+  );
+}

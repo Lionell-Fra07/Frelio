@@ -1,92 +1,36 @@
-# Welcome to your Expo app 👋
-
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
-
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
 # Frelio
 
-Frelio is an Expo and React Native starter for managing freelance clients, projects and finances.
+Frelio is an Expo SDK 58 freelance workspace for Android, iOS and web. It connects clients, projects, tasks, invoices and expenses in a local-first interface.
 
-## Run locally
+## Run the app
 
-```bash
-npm install
+```sh
+npm ci
 npx expo start
 ```
 
-Scan the QR code with Expo Go, or press `a` for an Android emulator or `i` for an iOS simulator. On Windows, an iOS simulator requires a separate Mac; Expo Go on an iPhone can connect to the development server.
+Open a compatible Expo client, or press `w` for web. Use a development build when your installed client does not include the SDK-compatible native modules.
 
-## Supabase setup
+## Workspaces
 
-Copy `.env.example` to `.env` and enter your Supabase project URL and publishable key:
+The first launch opens a labeled demo business. **Set up workspace** opens an optional introduction and lets you create a personal workspace. You can switch between the two in **More**. Each has its own records, billing preferences and profile. Data is stored locally in AsyncStorage. Clearing browser or app storage removes that installation’s records.
 
-```env
-EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+## Financial behavior
+
+- Revenue is recognized on the recorded payment date. Outstanding balances include sent and overdue invoices. Drafts are excluded.
+- Invoice line amounts are rounded to cents. The percentage discount is applied to the subtotal, followed by tax on the discounted amount.
+- Each invoice, project budget and expense keeps its currency. Dashboard and finance summaries use the selected currency. Changing it performs no exchange-rate conversion.
+- Marking an invoice as sent or paid changes its local status. Email delivery, PDF generation, payment collection and push reminders require further integration.
+
+## Development
+
+```sh
+npx tsc --noEmit
+npx expo lint
+npx expo-doctor
+node --test tests/ledger.test.mjs
 ```
 
-Restart Expo after changing environment variables. The client is exported from `src/config/supabase.ts` and remains `null` until both values are set. Only use a Supabase publishable key in the app; keep secret keys on a server.
+Routes live in `src/app/`, reusable UI and editors in `src/components/`, and design tokens in `src/constants/theme.ts`. The persistence boundary is `src/services/workspace.tsx`. Ledger calculations and demo initialization live alongside it.
 
-## Structure
-
-- `src/app/` — Expo Router layouts and screens. `(tabs)/` contains Home, Projects, Clients, Finances and More.
-- `src/components/` — reusable dashboard cards, screen primitives and UI components.
-- `src/config/` — external service configuration, including Supabase.
-- `src/constants/` — palette, spacing and theme values.
-- `src/hooks/` — shared React hooks.
-- `src/services/` — sample dashboard data and later API/service logic.
-- `src/types/` — shared TypeScript models.
-- `assets/` — app icons and images.
-
-Dashboard amounts and activity are sample data in `src/services/sample-data.ts`.
+Supabase email/password authentication is implemented in `src/services/auth.tsx`. Setup, redirect URLs, development-build guidance and the manual verification checklist are documented in [`AUTH_SETUP.md`](./AUTH_SETUP.md). Business database persistence and cross-device sync are still future integrations. Keep server credentials outside the app.

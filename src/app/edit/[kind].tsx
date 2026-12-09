@@ -1,0 +1,46 @@
+import { useLocalSearchParams } from 'expo-router';
+import { ClientForm } from '@/components/forms/ClientForm';
+import { ExpenseForm } from '@/components/forms/ExpenseForm';
+import { InvoiceForm } from '@/components/forms/InvoiceForm';
+import { ProjectForm } from '@/components/forms/ProjectForm';
+import { TaskForm } from '@/components/forms/TaskForm';
+import { Missing } from '@/components/ui/primitives';
+import { useWorkspace } from '@/services/workspace';
+export default function Editor() {
+  const { kind, id, clientId, projectId } = useLocalSearchParams<{
+      kind: string;
+      id?: string;
+      clientId?: string;
+      projectId?: string;
+    }>(),
+    { records } = useWorkspace();
+  switch (kind) {
+    case 'client': {
+      const c = records.clients.find((v) => v.id === id);
+      return id && !c ? <Missing /> : <ClientForm client={c} />;
+    }
+    case 'project': {
+      const p = records.projects.find((v) => v.id === id);
+      return id && !p ? <Missing /> : <ProjectForm project={p} clientId={clientId} />;
+    }
+    case 'invoice': {
+      const i = records.invoices.find((v) => v.id === id);
+      return id && !i ? (
+        <Missing />
+      ) : (
+        <InvoiceForm invoice={i} projectId={projectId} clientId={clientId} />
+      );
+    }
+    case 'expense': {
+      const e = records.expenses.find((v) => v.id === id);
+      return id && !e ? <Missing /> : <ExpenseForm expense={e} />;
+    }
+    case 'task': {
+      const p = records.projects.find((v) => v.id === projectId),
+        t = p?.tasks.find((v) => v.id === id);
+      return !p || (id && !t) ? <Missing /> : <TaskForm project={p} task={t} />;
+    }
+    default:
+      return <Missing />;
+  }
+}

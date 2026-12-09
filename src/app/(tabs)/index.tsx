@@ -1,31 +1,149 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { AppIcon, AppScreen, Card, SectionHeading, ScreenHeader, ActionButton } from '@/components/ui/primitives';
+import { useWorkspace } from '@/services/workspace';
+import { money, amount, series, type Period } from '@/services/ledger';
+import { usePalette } from '@/hooks/use-theme';
+import {
+  Avatar,
+  Header,
+  IconButton,
+  Screen,
+  Section,
+  T,
+  Tap,
+  layout,
+} from '@/components/ui/primitives';
+import { Icon } from '@/components/ui/Icon';
+import { Wordmark } from '@/components/navigation/WorkspaceNav';
 import { MetricCard } from '@/components/dashboard/MetricCard';
-import { ThemeColors } from '@/constants/theme';
-import { dashboardMetrics, recentActivity, upcomingDeadlines } from '@/services/sample-data';
-
+import { RevenueChart } from '@/components/dashboard/RevenueChart';
+import {
+  ActivityList,
+  NoProjects,
+  QuickActions,
+  WorkspaceLabel,
+  Upcoming,
+} from '@/components/dashboard/HomeSections';
+import { ProjectCard } from '@/components/records/ProjectCard';
 export default function HomeScreen() {
-  return <AppScreen>
-    <ScreenHeader title="Good morning, Alex" subtitle="Here’s your business at a glance." action={<Pressable style={styles.avatar} accessibilityLabel="Open profile"><Text style={styles.avatarText}>A</Text></Pressable>} />
-    <View style={styles.sampleNotice}><AppIcon name="sparkles" size={14} color={ThemeColors.blue} /><Text style={styles.sampleText}>Sample workspace · Your data will appear here</Text></View>
-    <View>
-      <SectionHeading title="Overview" action="This month⌄" />
-      <View style={styles.metrics}>{dashboardMetrics.map((metric) => <MetricCard key={metric.label} {...metric} />)}</View>
+  const { records, profile } = useWorkspace(),
+    p = usePalette(),
+    { width } = useWindowDimensions(),
+    wide = width >= 1140;
+  const [period, setPeriod] = useState<Period>('6 months');
+  const active = records.projects.filter((p) => p.status === 'Active'),
+    unpaid = records.invoices.filter((i) => i.currency === profile.currency && i.status === 'Sent');
+  const now = new Date(),
+    hour = now.getHours(),
+    first = profile.name.trim().split(/\s+/)[0];
+  const greeting =
+    (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') +
+    (first ? ', ' + first : '');
+  const actions = (
+    <View style={layout.row}>
+      <IconButton
+        icon="bell"
+        label="Notifications"
+        dot={records.activity.some((a) => a.at > records.seenAt)}
+        onPress={() => router.push('/notifications')}
+      />
+      <Tap onPress={() => router.push('/settings/profile')} label="Open profile">
+        <Avatar name={profile.name} />
+      </Tap>
     </View>
-    <View>
-      <SectionHeading title="Quick actions" />
-      <View style={styles.actions}><ActionButton label="New project" icon="plus" onPress={() => router.push('/projects')} /><ActionButton label="Create invoice" icon="doc.text" secondary onPress={() => router.push('/finances')} /></View>
+  );
+  const projects = (
+    <View style={layout.stack}>
+      <Section title="Active projects" action="View all" onPress={() => router.push('/projects')} />
+      {active.length ? (
+        <View style={{ flexDirection: width >= 700 ? 'row' : 'column', gap: 12 }}>
+          {active.slice(0, 2).map((v) => (
+            <View key={v.id} style={layout.flex}>
+              <ProjectCard compact project={v} />
+            </View>
+          ))}
+        </View>
+      ) : (
+        <NoProjects />
+      )}
     </View>
-    <View>
-      <SectionHeading title="Upcoming deadlines" action="View calendar" />
-      <Card style={{ paddingVertical: 4 }}>{upcomingDeadlines.map((item, index) => <View key={item.id} style={[styles.deadline, index < upcomingDeadlines.length - 1 && styles.separator]}><View style={styles.deadlineIcon}><AppIcon name="calendar" size={16} color={ThemeColors.blue} /></View><View style={{ flex: 1 }}><Text style={styles.itemTitle}>{item.title}</Text><Text style={styles.itemSub}>{item.client}</Text></View><View style={{ alignItems: 'flex-end' }}><Text style={[styles.due, item.daysLeft === 0 && { color: ThemeColors.warning }]}>{item.due}</Text><Text style={styles.itemSub}>{item.daysLeft === 0 ? 'Due today' : `In ${item.daysLeft} days`}</Text></View></View>)}</Card>
-    </View>
-    <View>
-      <SectionHeading title="Recent activity" action="See all" />
-      <Card style={{ paddingVertical: 4 }}>{recentActivity.map((item, index) => <View key={item.id} style={[styles.activity, index < recentActivity.length - 1 && styles.separator]}><View style={[styles.activityDot, { backgroundColor: item.tone === 'teal' ? ThemeColors.teal : item.tone === 'amber' ? ThemeColors.warning : ThemeColors.blue }]} /><View style={{ flex: 1 }}><Text style={styles.itemTitle}>{item.title}</Text><Text style={styles.itemSub}>{item.detail}</Text></View><Text style={styles.time}>{item.time}</Text></View>)}</Card>
-    </View>
-  </AppScreen>;
+  );
+  return (
+    <Screen>
+      <View style={layout.between}>
+        {width < 1000 ? (
+          <Wordmark />
+        ) : (
+          <View style={layout.row}>
+            <Icon name="grid" size={16} color={p.muted} />
+            <T muted variant="label">
+              Workspace overview
+            </T>
+          </View>
+        )}
+        {actions}
+      </View>
+      <View style={[layout.between, { flexWrap: 'wrap', alignItems: 'flex-start' }]}>
+        <Header
+          eyebrow={now.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}
+          title={greeting}
+          subtitle="Here’s how your business is doing."
+        />
+      </View>
+      <WorkspaceLabel />
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'stretch' }}>
+        <View style={{ flex: wide ? 2 : undefined, minWidth: 0, gap: 18 }}>
+          <RevenueChart period={period} setPeriod={setPeriod} />
+          <View style={[layout.wrap, { alignItems: 'stretch' }]}>
+            <MetricCard
+              label="Outstanding"
+              value={money(
+                unpaid.reduce((n, i) => n + amount(i), 0),
+                profile.currency,
+              )}
+              note={unpaid.length + ' open invoices'}
+              icon="invoice"
+              tone="amber"
+            />
+            <MetricCard
+              label="Active projects"
+              value={String(active.length)}
+              note="Currently in progress"
+              icon="project"
+              tone="blue"
+            />
+            <MetricCard
+              label="Active clients"
+              value={String(new Set(active.map((v) => v.clientId).filter(Boolean)).size)}
+              note="With active projects"
+              icon="client"
+            />
+            {width < 640 && (
+              <MetricCard
+                label="Monthly expenses"
+                value={money(
+                  series(records, profile.currency, 'This month').reduce(
+                    (n, v) => n + v.expense,
+                    0,
+                  ),
+                  profile.currency,
+                )}
+                note="This calendar month"
+                icon="expense"
+              />
+            )}
+          </View>
+          {wide && projects}
+          {wide && <ActivityList />}
+        </View>
+        <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 18 }}>
+          <QuickActions />
+          {!wide && projects}
+          <Upcoming />
+          {!wide && <ActivityList />}
+        </View>
+      </View>
+    </Screen>
+  );
 }
-
-const styles = StyleSheet.create({ avatar: { height: 42, width: 42, borderRadius: 15, backgroundColor: '#E4EDF4', alignItems: 'center', justifyContent: 'center' }, avatarText: { color: ThemeColors.navy, fontWeight: '700', fontSize: 16 }, sampleNotice: { backgroundColor: '#EDF3F8', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'flex-start' }, sampleText: { color: ThemeColors.navySoft, fontSize: 11, fontWeight: '500' }, metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, actions: { flexDirection: 'row', gap: 10 }, deadline: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 }, activity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }, separator: { borderBottomWidth: 1, borderBottomColor: ThemeColors.border }, deadlineIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#EFF4F8', alignItems: 'center', justifyContent: 'center' }, itemTitle: { color: ThemeColors.text, fontSize: 13, fontWeight: '600' }, itemSub: { color: ThemeColors.muted, fontSize: 11, marginTop: 4 }, due: { color: ThemeColors.navySoft, fontSize: 12, fontWeight: '600' }, activityDot: { height: 9, width: 9, borderRadius: 5 }, time: { color: ThemeColors.muted, fontSize: 10, alignSelf: 'flex-start', marginTop: 3 } });

@@ -1,0 +1,162 @@
+import { View } from 'react-native';
+import { router } from 'expo-router';
+import { useWorkspace } from '@/services/workspace';
+import { edit, openProject, openTask, type FormKind } from '@/services/navigation';
+import { clientName, deadlines, iso, relative } from '@/services/ledger';
+import { Card, Empty, Row, Section, T, Tap, layout } from '@/components/ui/primitives';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { usePalette } from '@/hooks/use-theme';
+export function QuickActions() {
+  const p = usePalette();
+  const actions: { kind: FormKind; label: string; icon: IconName }[] = [
+    { kind: 'project', label: 'New project', icon: 'project' },
+    { kind: 'invoice', label: 'Create invoice', icon: 'invoice' },
+    { kind: 'client', label: 'Add client', icon: 'client' },
+    { kind: 'expense', label: 'Add expense', icon: 'expense' },
+  ];
+  return (
+    <Card>
+      <Section title="Quick actions" />
+      <View style={[layout.wrap, { alignItems: 'stretch' }]}>
+        {actions.map((v, i) => (
+          <Tap
+            key={v.kind}
+            onPress={() => edit(v.kind)}
+            style={{
+              flexGrow: 1,
+              flexBasis: '45%',
+              backgroundColor: i === 0 ? p.tint : p.inset,
+              borderRadius: 12,
+              minHeight: 82,
+              padding: 12,
+              gap: 9,
+              justifyContent: 'center',
+            }}
+          >
+            <Icon name={v.icon} size={20} color={i === 0 ? p.teal : p.ink} />
+            <T variant="label">{v.label}</T>
+          </Tap>
+        ))}
+      </View>
+    </Card>
+  );
+}
+export function Upcoming({ all = false }: { all?: boolean }) {
+  const { records } = useWorkspace(),
+    p = usePalette(),
+    items = deadlines(records);
+  return (
+    <Card>
+      <Section
+        title="Upcoming deadlines"
+        action={all ? undefined : 'View all'}
+        onPress={() => router.push('/deadlines')}
+      />
+      {(all ? items : items.slice(0, 3)).map((t) => {
+        const d = new Date(t.due + 'T12:00:00');
+        return (
+          <Tap
+            key={t.id}
+            onPress={() => (t.taskId ? openTask(t.taskId, t.projectId) : openProject(t.projectId))}
+            style={[
+              layout.row,
+              { minHeight: 60, paddingVertical: 5, borderTopColor: p.border, borderTopWidth: 1 },
+            ]}
+          >
+            <View
+              style={{
+                minWidth: 43,
+                borderRadius: 9,
+                alignItems: 'center',
+                paddingVertical: 4,
+                backgroundColor: t.due <= iso() ? p.sand : p.inset,
+              }}
+            >
+              <T muted variant="micro" style={{ fontSize: 10 }}>
+                {d.toLocaleDateString('en', { month: 'short' }).toUpperCase()}
+              </T>
+              <T variant="heading">{d.getDate()}</T>
+            </View>
+            <View style={layout.flex}>
+              <T variant="label">{t.name}</T>
+              <T variant="small" muted>
+                {clientName(records, t.clientId)} · {t.priority}
+              </T>
+              {t.due <= iso() && (
+                <T variant="small" color={p.amber}>
+                  {t.due === iso() ? 'Due today' : 'Past due'}
+                </T>
+              )}
+            </View>
+            <Icon name="right" size={14} color={p.muted} />
+          </Tap>
+        );
+      })}
+      {!items.length && (
+        <T muted>Project and task deadlines will appear here when you set a due date.</T>
+      )}
+    </Card>
+  );
+}
+export function ActivityList({ all = false }: { all?: boolean }) {
+  const { records } = useWorkspace(),
+    items = all ? records.activity : records.activity.slice(0, 4);
+  return (
+    <Card>
+      <Section title="Recent activity" />
+      {items.length ? (
+        items.map((v) => <Row key={v.id} icon={v.kind} title={v.title} sub={relative(v.at)} />)
+      ) : (
+        <T muted>Your workspace history starts with your first change.</T>
+      )}
+    </Card>
+  );
+}
+export function WorkspaceLabel() {
+  const { state } = useWorkspace(),
+    p = usePalette();
+  return (
+    <View style={[layout.between, { flexWrap: 'wrap' }]}>
+      <View
+        style={[
+          layout.row,
+          {
+            backgroundColor: p.tint,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: 20,
+            gap: 6,
+          },
+        ]}
+      >
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.teal }} />
+        <T variant="small" color={p.teal}>
+          {state.mode === 'demo' ? 'Demo workspace' : 'Local workspace'}
+        </T>
+      </View>
+      {!state.onboarded && (
+        <Tap
+          label="Set up workspace"
+          onPress={() => router.push('/onboarding')}
+          style={[layout.row, { minHeight: 44 }]}
+        >
+          <T variant="label" color={p.teal}>
+            Set up workspace
+          </T>
+          <Icon name="arrow" size={15} color={p.teal} />
+        </Tap>
+      )}
+    </View>
+  );
+}
+export function NoProjects() {
+  return (
+    <Empty
+      icon="project"
+      title="Your next project starts here"
+      body="Bring tasks, deadlines and client work together."
+      action="New project"
+      onPress={() => edit('project')}
+    />
+  );
+}

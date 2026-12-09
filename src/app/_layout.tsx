@@ -1,0 +1,110 @@
+import { View } from 'react-native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
+import { WorkspaceProvider, useWorkspace } from '@/services/workspace';
+import { AuthProvider, useAuth } from '@/services/auth';
+import { useDarkMode, usePalette } from '@/hooks/use-theme';
+import { Button, T, layout } from '@/components/ui/primitives';
+import { Wordmark } from '@/components/navigation/WorkspaceNav';
+export const unstable_settings = { anchor: '(tabs)' };
+function Navigation() {
+  const { status } = useAuth(),
+    { ready, loadError, saveError, notice, retry } = useWorkspace(),
+    p = usePalette(),
+    dark = useDarkMode(),
+    insets = useSafeAreaInsets(),
+    reduce = useReducedMotion();
+  const [loaded, fontError] = useFonts({
+    DMRegular: DMSans_400Regular,
+    DMMedium: DMSans_500Medium,
+    DMBold: DMSans_700Bold,
+  });
+  if (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError))
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: p.bg,
+          padding: 24,
+          paddingTop: insets.top + 36,
+          gap: 20,
+        }}
+      >
+        <Wordmark />
+        {loadError ? (
+          <>
+            <T>Frelio couldn’t open your local workspace.</T>
+            <Button label="Retry" onPress={retry} />
+          </>
+        ) : (
+          [160, 76, 76].map((height, i) => (
+            <View key={i} style={{ height, borderRadius: 18, backgroundColor: p.inset }} />
+          ))
+        )}
+      </View>
+    );
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg }}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: p.bg },
+          animation: reduce ? 'none' : 'default',
+        }}
+      >
+        <Stack.Protected guard={status === 'authenticated'}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="onboarding" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="deadlines" />
+          <Stack.Screen name="settings/[section]" />
+          <Stack.Screen name="edit/[kind]" />
+          <Stack.Screen name="project/[id]" />
+          <Stack.Screen name="client/[id]" />
+          <Stack.Screen name="invoice/[id]" />
+          <Stack.Screen name="task/[id]" />
+        </Stack.Protected>
+        <Stack.Protected guard={status !== 'authenticated'}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+        <Stack.Screen name="auth/callback" />
+        <Stack.Screen name="reset-password" />
+      </Stack>
+      {saveError && (
+        <View style={[layout.between, { backgroundColor: p.rose, padding: 12 }]}>
+          <T color={p.danger}>Changes are in memory. Local storage is unavailable.</T>
+          <Button label="Retry save" onPress={retry} />
+        </View>
+      )}
+      {!!notice && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            bottom: insets.bottom + 74,
+            alignSelf: 'center',
+            maxWidth: '90%',
+            paddingVertical: 10,
+            paddingHorizontal: 18,
+            borderRadius: 14,
+            backgroundColor: '#163F39',
+          }}
+        >
+          <T accessibilityLiveRegion="polite" color="#FFFFFF" variant="label">
+            {notice}
+          </T>
+        </View>
+      )}
+    </View>
+  );
+}
+export default function RootLayout() {
+  return <AuthProvider><WorkspaceProvider><Navigation /></WorkspaceProvider></AuthProvider>;
+}

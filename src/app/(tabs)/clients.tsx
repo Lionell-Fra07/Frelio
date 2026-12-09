@@ -1,3 +1,94 @@
-import { PlaceholderScreen } from '@/components/ui/PlaceholderScreen';
-import { ActionButton } from '@/components/ui/primitives';
-export default function ClientsScreen() { return <PlaceholderScreen title="Clients" subtitle="Relationships that keep your business moving." icon="person.2" emptyTitle="Meet your first client" body="Your client list will make it easy to find contact details and see the work you do together." action={<ActionButton label="Add client" icon="plus" />} />; }
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useWorkspace } from '@/services/workspace';
+import { openClient, edit } from '@/services/navigation';
+import { Search } from '@/components/ui/fields';
+import {
+  Avatar,
+  Button,
+  Card,
+  Choices,
+  Empty,
+  Header,
+  ListScreen,
+  T,
+  layout,
+} from '@/components/ui/primitives';
+import { Icon } from '@/components/ui/Icon';
+import { usePalette } from '@/hooks/use-theme';
+export default function Clients() {
+  const { records, state } = useWorkspace(),
+    [q, setQ] = useState(''),
+    [sort, setSort] = useState('A–Z'),
+    p = usePalette();
+  const data = records.clients
+    .filter((c) =>
+      (c.name + ' ' + c.company + ' ' + c.email).toLowerCase().includes(q.trim().toLowerCase()),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name) * (sort === 'A–Z' ? 1 : -1));
+  return (
+    <ListScreen
+      grid
+      data={data}
+      header={
+        <>
+          <Header
+            eyebrow={state.mode === 'demo' ? 'Demo workspace' : 'My workspace'}
+            title="Clients"
+            subtitle={
+              records.clients.length +
+              (records.clients.length === 1 ? ' client relationship' : ' client relationships')
+            }
+          />
+          <Button icon="plus" label="Add client" onPress={() => edit('client')} />
+          <Search placeholder="Search clients, companies or email" value={q} onChange={setQ} />
+          <Choices options={['A–Z', 'Z–A']} value={sort} onChange={setSort} />
+        </>
+      }
+      render={(c) => {
+        const active = records.projects.filter(
+            (v) => v.clientId === c.id && v.status === 'Active',
+          ).length,
+          owed = records.invoices.some((v) => v.clientId === c.id && v.status === 'Sent');
+        return (
+          <Card onPress={() => openClient(c.id)} label={'Open ' + c.name}>
+            <View style={layout.row}>
+              <Avatar name={c.name} />
+              <View style={layout.flex}>
+                <T variant="heading">{c.name}</T>
+                {!!c.company && (
+                  <T variant="small" muted>
+                    {c.company}
+                  </T>
+                )}
+              </View>
+              <Icon name="right" size={16} />
+            </View>
+            {!!c.email && (
+              <T variant="small" muted>
+                {c.email}
+              </T>
+            )}
+            <T variant="small" color={owed ? p.amber : p.teal}>
+              {active} active {active === 1 ? 'project' : 'projects'}
+              {owed ? ' · Payment outstanding' : ''}
+            </T>
+          </Card>
+        );
+      }}
+      empty={
+        <Empty
+          icon="client"
+          title={q ? 'No matching clients' : 'No clients yet'}
+          body={
+            q
+              ? 'Try another name, company or email.'
+              : 'Keep contact details, invoices and projects together.'
+          }
+          action={q ? 'Clear search' : 'Add client'}
+          onPress={() => (q ? setQ('') : edit('client'))}
+        />
+      }
+    />
+  );
+}

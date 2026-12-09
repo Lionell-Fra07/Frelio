@@ -1,0 +1,27 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useWorkspace } from '@/services/workspace';
+import { dateLabel } from '@/services/ledger';
+import { edit, openProject } from '@/services/navigation';
+import { Back, Button, Card, Header, Missing, Row, Screen, T } from '@/components/ui/primitives';
+import { TaskCheck } from '@/components/records/TaskCheck';
+export default function TaskDetail() {
+  const { id, projectId } = useLocalSearchParams<{ id: string; projectId: string }>(),
+    { records } = useWorkspace();
+  const p = records.projects.find((v) => v.id === projectId),
+    t = p?.tasks.find((v) => v.id === id);
+  if (!p || !t) return <Missing />;
+  return (
+    <Screen detail>
+      <Back fallback="/projects" />
+      <Header eyebrow="Task" title={t.name} />
+      <Card>
+        <Row title={t.done ? 'Completed' : 'To do'} end={<TaskCheck task={t} projectId={p.id} />} />
+        <Row title="Project" sub={p.name} onPress={() => openProject(p.id)} />
+        <Row title="Due date" sub={dateLabel(t.due)} icon="calendar" />
+        <Row title="Priority" sub={t.priority} icon="flag" />
+        <T muted>{t.notes || 'No task notes yet.'}</T>
+      </Card>
+      <Button icon="edit" label="Edit task" onPress={() => edit('task', { id, projectId: p.id })} />
+    </Screen>
+  );
+}
