@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Activity, Profile, Records, Workspace } from '@/types/workspace';
 import { id } from './ledger';
-import { initialWorkspace } from './sample-data';
+import { blankProfile, initialWorkspace } from './workspace-defaults';
 import { useAuth } from './auth';
 
 const keyFor = (userId: string) => `frelio.workspace.v1.${userId}`;
@@ -22,10 +22,29 @@ type Context = {
   retry: () => void;
 };
 const Store = createContext<Context | null>(null);
+function profileFromAuth(user: { email?: string; user_metadata?: Record<string, unknown> } | null): Profile {
+  const metadata = user?.user_metadata ?? {};
+  const name = [metadata.full_name, metadata.name, metadata.display_name].find(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0,
+  );
+  return { ...blankProfile, name: name?.trim() ?? '', email: user?.email ?? '' };
+}
+function hydrateWorkspace(workspace: Workspace, user: { email?: string; user_metadata?: Record<string, unknown> } | null) {
+  const authProfile = profileFromAuth(user);
+  const profile =
+    workspace.profile.email.endsWith('.example')
+      ? { ...workspace.profile, name: authProfile.name, email: authProfile.email }
+      : {
+          ...workspace.profile,
+          name: workspace.profile.name || authProfile.name,
+          email: workspace.profile.email || authProfile.email,
+        };
+  return { ...workspace, profile };
+}
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const [state, update] = useState(initialWorkspace);
+  const [state, update] = useState(() => initialWorkspace());
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -42,26 +61,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setReady(false);
     setLoadError(false);
     setSaveError(false);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) update(hydrateWorkspace(initialWorkspace(), user));
+    });
     if (previousUserId && previousUserId !== userId) {
       const previousKey = keyFor(previousUserId);
       queue.current = queue.current.then(() => AsyncStorage.removeItem(previousKey));
     }
     if (!userId) {
-      let active = true;
       void Promise.resolve().then(() => {
         if (!active) return;
-        update(initialWorkspace());
         setReady(true);
       });
       return () => {
         active = false;
       };
     }
-    let active = true;
     const key = keyFor(userId);
     AsyncStorage.getItem(key)
       .then((raw) => {
         if (!active) return;
+        let next = hydrateWorkspace(initialWorkspace(), user);
         if (raw) {
           const saved = JSON.parse(raw) as Workspace;
           if (
@@ -86,8 +107,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             )
               throw Error('Invalid records');
           }
-          update(saved);
+          next = hydrateWorkspace(saved, user);
         }
+        update(next);
         loadedUserId.current = userId;
         setLoadError(false);
         setReady(true);
@@ -98,7 +120,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [attempt, ready, userId]);
+  }, [attempt, ready, user, userId]);
   useEffect(() => {
     if (!ready || !userId || loadedUserId.current !== userId) return;
     let latest = true;

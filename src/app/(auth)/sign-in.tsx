@@ -27,7 +27,6 @@ export default function SignIn() {
       setError(result.error);
       return;
     }
-    router.replace('/');
   };
   return (
     <AuthShell title="Welcome back" subtitle="Sign in to continue to your Frelio workspace.">

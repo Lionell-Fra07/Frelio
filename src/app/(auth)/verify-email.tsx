@@ -28,7 +28,7 @@ export default function VerifyEmail() {
     const result = await refreshSession();
     setLoading(false);
     if (result.error) setError(result.error);
-    else if (result.session) router.replace('/');
+    else if (result.session) setMessage('Your email is verified. Opening Frelio…');
     else setMessage('Open the verification link from your email, then return here.');
   };
   return (

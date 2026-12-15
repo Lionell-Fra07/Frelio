@@ -1,15 +1,15 @@
 # Frelio authentication setup
 
-Frelio now uses Supabase Auth for email/password accounts. This task intentionally does not create business tables, profiles, or cross-device workspace sync.
+Frelio now uses Supabase Auth for email/password accounts. New workspaces are empty and hydrate the profile from the authenticated Supabase user. Business-table synchronization remains schema-dependent and is not fabricated when the project schema is unavailable.
 
 ## Architecture
 
-- `src/config/supabase.ts` creates the Supabase client from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The publishable key is safe for a client app; no service-role key is used.
+- `src/config/supabase.ts` creates the Supabase client from `EXPO_PUBLIC_SUPABASE_URL` and the existing `EXPO_PUBLIC_SUPABASE_KEY` environment variable. `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is also accepted for compatibility. The publishable key is safe for a client app; no service-role key is used.
 - `src/services/auth.tsx` provides session restoration, foreground/background token refresh, sign up, sign in, sign out, verification resend, password recovery, password updates, and callback handling.
 - `src/app/_layout.tsx` waits for the initial auth state before mounting navigation. SDK 58 protected routes keep the workspace routes unavailable to signed-out users.
 - `src/app/(auth)/` contains the sign-in, sign-up, verification, and forgot-password screens. `src/app/reset-password.tsx` is opened only after a recovery callback.
 - `src/app/auth/callback.tsx` validates the callback target and handles Supabase PKCE codes, implicit-flow access/refresh tokens, and `token_hash` email links.
-- `src/services/workspace.tsx` stores workspace data under a user-specific AsyncStorage key and removes the previous account's cached key when signing out or changing accounts.
+- `src/services/workspace.tsx` stores user-created workspace edits under a user-specific AsyncStorage key, removes the previous account's cached key when signing out or changing accounts, and hydrates the profile from Supabase Auth metadata.
 
 ## Supabase dashboard settings
 
@@ -17,21 +17,26 @@ In Supabase Dashboard:
 
 1. Go to Authentication → Providers → Email.
 2. Enable Email provider and enable Confirm email for the intended verification flow.
-3. Go to Authentication → URL Configuration → Redirect URLs and add the stable native callback exactly:
+3. For the current Expo Go session, leave Site URL as `http://localhost:3000`. The app supplies an explicit redirect URL for both sign-up and password recovery, so Site URL is only the fallback when no redirect is supplied.
+4. Go to Authentication → URL Configuration → Redirect URLs and add the current Expo Go callback exactly:
 
-   `frelio://auth/callback`
+   `exp://192.168.0.235:8081/--/auth/callback`
 
-4. For Expo Go testing, add the exact URL produced by `Linking.createURL('auth/callback')` for that running session. Expo Go URLs are host/port dependent and look like:
+   This is the current machine's Wi-Fi address and Expo's default port. If the QR code or Metro output shows a different host or port, replace this entry with the exact value produced by `Linking.createURL('auth/callback')`. Expo Go URLs are host/port dependent and look like:
 
    `exp://<lan-host>:<port>/--/auth/callback`
 
-   If your project policy allows it, an appropriate wildcard for development can be used instead of adding every LAN URL. Keep production redirect entries exact and narrow.
-5. If testing web, add the actual development URL, commonly:
+   For convenience during local Expo Go work, Supabase also supports the wildcard `exp://**/--/auth/callback`; keep production redirect entries exact and narrow.
+5. Add the stable development/production-build callback now:
+
+   `frelio://auth/callback`
+
+6. If testing web, add the actual development URL, commonly:
 
    `http://localhost:8081/auth/callback`
 
    If Expo starts web on another port, add that exact port. Add the final HTTPS web callback when a production web domain exists.
-6. Keep the Site URL and redirect allow-list restricted to domains/schemes owned by Frelio. Do not add broad external URLs.
+7. Keep the Site URL and redirect allow-list restricted to domains/schemes owned by Frelio. Do not add broad external URLs.
 
 The existing `app.json` already contains:
 
@@ -39,9 +44,22 @@ The existing `app.json` already contains:
 "scheme": "frelio"
 ```
 
-The callback URL passed to Supabase is generated at runtime with Expo Linking. For a development build or standalone build it resolves to `frelio://auth/callback`.
+The callback URL passed to Supabase is generated at runtime with Expo Linking. In the current Expo Go session it resolves to `exp://192.168.0.235:8081/--/auth/callback`; in a development build or standalone build it resolves to `frelio://auth/callback`.
 
 The default Supabase email templates can be used because the callback handler accepts the session fragment. If templates are customized to send `{{ .TokenHash }}`, the handler also verifies `token_hash` with the supplied email OTP type. Keep the email links pointed at the redirect URL passed by Supabase; do not put a service key in a template or app bundle.
+
+## Phone smoke test with Expo Go
+
+1. Put the phone and development computer on the same Wi-Fi network.
+2. Start Metro with `npx expo start --host lan`.
+3. Use the URL shown beside the QR code/Metro output. For the current session it is `exp://192.168.0.235:8081`.
+4. The callback is that URL plus `/--/auth/callback`:
+
+   `exp://192.168.0.235:8081/--/auth/callback`
+
+   Do not use `frelio://` inside Expo Go; Expo Go owns the `exp://` scheme. If Metro chooses another port, uses a tunnel, or the computer gets another LAN address, update Supabase with the newly generated callback URL (or use the development wildcard during local testing).
+5. Open the project in Expo Go by scanning the QR code. Register with a test email, open the verification email on the same phone, and return to Frelio. Repeat the same flow for password recovery.
+6. If the email link opens a browser instead of Expo Go, use a development build for the end-to-end test. A development build registers `frelio://auth/callback` and is the reliable native target.
 
 ## Development build and Expo Go
 
@@ -84,9 +102,10 @@ The static checks are automated. The Supabase email, deep-link, session restart,
 
 - Only the public Supabase URL and publishable key belong in Expo environment variables. Never ship a service-role key, database password, or SMTP credential.
 - Passwords are sent only to Supabase Auth and are never written to AsyncStorage or Frelio workspace data. The app avoids logging credentials, access tokens, or refresh tokens.
-- Native sessions currently use AsyncStorage, matching the Supabase React Native setup and existing project dependencies. AsyncStorage is persistent but not encrypted. Before production release, evaluate a SecureStore-backed Supabase storage adapter and device-compromise requirements; changing storage requires a migration/sign-in plan.
+- Native sessions currently use the existing Expo SQLite-backed `localStorage` adapter. It is persistent but not encrypted. Before production release, evaluate a SecureStore-backed Supabase storage adapter and device-compromise requirements; changing storage requires a migration/sign-in plan.
 - Email delivery needs production SMTP, sender/domain configuration, rate limits, and abuse monitoring. Supabase's default mail service is for development/testing limits.
 - Add row-level security and authenticated ownership checks before introducing business tables. Client-side route protection is not a substitute for database authorization.
+- The configured publishable key could not read the project's REST OpenAPI schema during implementation (`401 Unauthorized`), so no table names or columns were guessed. Provide the existing schema/RLS contract before wiring clients, projects, invoices, or expenses to Supabase.
 - Configure exact production redirect URLs, app identifiers, privacy/terms URLs, monitoring, and recovery/support procedures before release.
 
 ## Reference documentation

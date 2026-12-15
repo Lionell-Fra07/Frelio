@@ -50,6 +50,8 @@ function friendlyError(error: unknown, fallback = 'Something went wrong. Please 
     return 'Enter a valid email address.';
   if (normalized.includes('rate limit') || normalized.includes('too many'))
     return 'Too many attempts. Please wait a moment and try again.';
+  if (normalized.includes('expired') || normalized.includes('invalid token') || normalized.includes('invalid otp'))
+    return 'This authentication link has expired or is invalid. Request a new one.';
   if (normalized.includes('network') || normalized.includes('fetch'))
     return 'Could not reach Frelio. Check your connection and try again.';
   return fallback;

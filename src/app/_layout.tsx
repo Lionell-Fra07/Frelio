@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack, usePathname, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
@@ -14,17 +15,29 @@ import { Button, T, layout } from '@/components/ui/primitives';
 import { Wordmark } from '@/components/navigation/WorkspaceNav';
 export const unstable_settings = { anchor: '(tabs)' };
 function Navigation() {
-  const { status } = useAuth(),
+  const { status, recoveryPending } = useAuth(),
     { ready, loadError, saveError, notice, retry } = useWorkspace(),
     p = usePalette(),
     dark = useDarkMode(),
     insets = useSafeAreaInsets(),
     reduce = useReducedMotion();
+  const pathname = usePathname();
   const [loaded, fontError] = useFonts({
     DMRegular: DMSans_400Regular,
     DMMedium: DMSans_500Medium,
     DMBold: DMSans_700Bold,
   });
+  useEffect(() => {
+    if (status !== 'authenticated' || !ready || (!loaded && !fontError)) return;
+    if (recoveryPending && pathname !== '/reset-password') {
+      const timer = setTimeout(() => router.replace('/reset-password' as Href), 0);
+      return () => clearTimeout(timer);
+    }
+    if (!recoveryPending && (pathname === '/auth/callback' || pathname === '/reset-password')) {
+      const timer = setTimeout(() => router.replace('/' as Href), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [fontError, loaded, pathname, ready, recoveryPending, status]);
   if (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError))
     return (
       <View

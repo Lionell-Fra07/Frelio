@@ -22,7 +22,6 @@ export default function ResetPassword() {
     const result = await updatePassword(password);
     setLoading(false);
     if (result.error) setError(result.error);
-    else router.replace('/');
   };
   return (
     <AuthShell title="Choose a new password" subtitle="Create a new password for your Frelio account.">

@@ -30,8 +30,7 @@ export default function SignUp() {
       setError(result.error);
       return;
     }
-    if (result.session) router.replace('/');
-    else router.replace({ pathname: '/verify-email', params: { email: email.trim().toLowerCase() } } as unknown as Href);
+    if (!result.session) router.replace({ pathname: '/verify-email', params: { email: email.trim().toLowerCase() } } as unknown as Href);
   };
   return (
     <AuthShell title="Create your account" subtitle="Start organizing your freelance business with Frelio.">

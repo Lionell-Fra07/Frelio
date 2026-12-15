@@ -13,7 +13,7 @@ Open a compatible Expo client, or press `w` for web. Use a development build whe
 
 ## Workspaces
 
-The first launch opens a labeled demo business. **Set up workspace** opens an optional introduction and lets you create a personal workspace. You can switch between the two in **More**. Each has its own records, billing preferences and profile. Data is stored locally in AsyncStorage. Clearing browser or app storage removes that installation’s records.
+The first authenticated launch opens an empty workspace populated with the Supabase user's email/profile metadata. **Set up workspace** opens the optional introduction; empty client, project and finance states are shown until business data is connected. Local workspace edits are stored in AsyncStorage. Clearing browser or app storage removes that installation’s records.
 
 ## Financial behavior
 
