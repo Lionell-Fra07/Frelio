@@ -1,3 +1,4 @@
+import { ProjectStatus } from '@/components/ProjectStatus';
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -27,11 +28,12 @@ import {
 } from '@/components/dashboard/HomeSections';
 import { ProjectCard } from '@/components/records/ProjectCard';
 export default function HomeScreen() {
-  const { records, profile } = useWorkspace(),
+  const { records, profile, projectsLoading, projectsError } = useWorkspace(),
     p = usePalette(),
     { width } = useWindowDimensions(),
     wide = width >= 1140;
   const [period, setPeriod] = useState<Period>('6 months');
+  const unavailable = projectsLoading || !!projectsError;
   const active = records.projects.filter((p) => p.status === 'Active'),
     unpaid = records.invoices.filter((i) => i.currency === profile.currency && i.status === 'Sent');
   const now = new Date(),
@@ -56,7 +58,7 @@ export default function HomeScreen() {
   const projects = (
     <View style={layout.stack}>
       <Section title="Active projects" action="View all" onPress={() => router.push('/projects')} />
-      {active.length ? (
+      {unavailable ? <ProjectStatus /> : active.length ? (
         <View style={{ flexDirection: width >= 700 ? 'row' : 'column', gap: 12 }}>
           {active.slice(0, 2).map((v) => (
             <View key={v.id} style={layout.flex}>
@@ -108,14 +110,14 @@ export default function HomeScreen() {
             />
             <MetricCard
               label="Active projects"
-              value={String(active.length)}
+              value={unavailable ? '—' : String(active.length)}
               note="Currently in progress"
               icon="project"
               tone="blue"
             />
             <MetricCard
               label="Active clients"
-              value={String(new Set(active.map((v) => v.clientId).filter(Boolean)).size)}
+              value={unavailable ? '—' : String(new Set(active.map((v) => v.clientId).filter(Boolean)).size)}
               note="With active projects"
               icon="client"
             />
@@ -140,7 +142,7 @@ export default function HomeScreen() {
         <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 18 }}>
           <QuickActions />
           {!wide && projects}
-          <Upcoming />
+          {!unavailable && <Upcoming />}
           {!wide && <ActivityList />}
         </View>
       </View>

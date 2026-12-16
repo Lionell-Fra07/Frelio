@@ -104,6 +104,9 @@ export type Preferences = {
 };
 export type Workspace = {
   version: 1;
+  clientWorkspaceId?: string;
+  projectWorkspaceId?: string;
+  pendingProject?: Project;
   mode: 'demo' | 'personal';
   onboarded: boolean;
   demo: Records;

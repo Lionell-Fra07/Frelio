@@ -1,50 +1,63 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { Button, T } from '@/components/ui/primitives';
 import { AuthMessage, AuthShell } from '@/components/auth/AuthShell';
-import { useAuth } from '@/services/auth';
+import { authRedirectUrl, useAuth } from '@/services/auth';
+import { nextAuthCallback, routeCallbackUrl, traceAuthFields } from '@/services/auth-callback';
+import { useWorkspace } from '@/services/workspace';
 
 export default function AuthCallback() {
-  const linkingUrl = Linking.useLinkingURL();
   const params = useLocalSearchParams<Record<string, string | string[]>>();
-  const [initialUrl, setInitialUrl] = useState<string | null>(null);
-  const { handleAuthUrl } = useAuth();
+  const routeUrl = routeCallbackUrl(authRedirectUrl(), params);
+  const { handleAuthUrl, incomingUrl, session, status, recoveryPending } = useAuth();
+  const { ready, loadError, retry } = useWorkspace();
   const handled = useRef<string | null>(null);
+  const [waiting, setWaiting] = useState(true);
+  const [complete, setComplete] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (linkingUrl) return;
-    void Linking.getInitialURL().then((value) => {
-      if (value) setInitialUrl(value);
-    });
-  }, [linkingUrl]);
-  const routeUrl = useMemo(() => {
-    const entries = Object.entries(params).flatMap(([key, value]) =>
-      (Array.isArray(value) ? value : [value]).map((item) => [key, item]),
-    );
-    const callbackKeys = new Set(['code', 'type', 'access_token', 'refresh_token', 'token_hash', 'error', 'error_code', 'error_description', 'error_uri', 'expires_in', 'expires_at', 'token_type']);
-    const callbackEntries = entries.filter(([key]) => callbackKeys.has(key));
-    if (!callbackEntries.length) return null;
-    return `${Linking.createURL('auth/callback')}?${new URLSearchParams(callbackEntries).toString()}`;
-  }, [params]);
-  const url = routeUrl ?? linkingUrl ?? initialUrl;
+    if (__DEV__) console.info('[Frelio auth] callback reached');
+  }, []);
   useEffect(() => {
-    if (!url || handled.current === url) return;
-    handled.current = url;
-    void handleAuthUrl(url).then((result) => {
+    traceAuthFields('route', routeUrl);
+  }, [routeUrl]);
+  useEffect(() => {
+    if (incomingUrl === undefined) {
+      if (__DEV__) console.info('[Frelio auth] selection awaiting-initial');
+      return;
+    }
+    const callback = nextAuthCallback([incomingUrl, routeUrl], handled.current, !!session);
+    if (!callback) {
+      if (__DEV__) console.info('[Frelio auth] selection',
+        handled.current ? 'already-handled' : 'no-complete-payload');
+      return;
+    }
+    handled.current = callback.key;
+    if (__DEV__) console.info('[Frelio auth] payload', callback.kind);
+    setWaiting(false);
+    setComplete(false);
+    setError('');
+    void handleAuthUrl(callback.url).then(result => {
+      if (handled.current !== callback.key) return;
       Linking.clearInitialURL();
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      // Successful navigation is handled by auth state and the protected root navigator.
+      if (__DEV__) console.info('[Frelio auth] exchange', result.error ? 'failed' : result.type);
+      if (result.error) setError(result.error);
+      else setComplete(true);
     });
-  }, [handleAuthUrl, url]);
+  }, [handleAuthUrl, incomingUrl, routeUrl, session]);
+  useEffect(() => {
+    if (!complete || !session || status !== 'authenticated' || !ready) return;
+    const timer = setTimeout(() => router.replace((recoveryPending ? '/reset-password' : '/') as Href), 0);
+    return () => clearTimeout(timer);
+  }, [complete, ready, recoveryPending, session, status]);
   return (
     <AuthShell title="Finishing up" subtitle="Frelio is securely completing your authentication request.">
-      {url ? <T>One moment while we validate the link.</T> : <T>Waiting for an authentication link.</T>}
+      {waiting ? <T>Waiting for an authentication link. Open the newest email to continue.</T>
+        : !error && !loadError && <T>One moment while we validate the link.</T>}
       <AuthMessage message={error} />
-      {!!error && <Button label="Back to sign in" onPress={() => router.replace('/sign-in' as Href)} />}
+      {complete && loadError && <Button label="Retry opening workspace" onPress={retry} />}
+      {(waiting || !!error) && <Button label="Back to sign in" onPress={() => router.replace('/sign-in' as Href)} />}
     </AuthShell>
   );
 }

@@ -1,3 +1,4 @@
+import { ProjectStatus } from '@/components/ProjectStatus';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -27,37 +28,35 @@ import { ProgressBar, ProjectArt } from '@/components/records/ProjectCard';
 import { TaskCheck } from '@/components/records/TaskCheck';
 export default function ProjectDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
-    { records, change } = useWorkspace(),
+    { records, mutateProject, projectsLoading, projectsError } = useWorkspace(),
+    [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState(''),
     [menu, setMenu] = useState<'actions' | 'status' | 'delete' | null>(null);
+  if (projectsLoading || projectsError) return <ProjectStatus detail />;
   const p = records.projects.find((v) => v.id === id);
   if (!p) return <Missing />;
   const invoices = records.invoices.filter((i) => i.projectId === p.id);
-  const setStatus = (status: Project['status']) => {
-    change(
-      (r) => ({
-        ...r,
-        projects: r.projects.map((v) =>
-          v.id === id
-            ? {
-                ...v,
-                status,
-                tasks:
-                  status === 'Completed' ? v.tasks.map((t) => ({ ...t, done: true })) : v.tasks,
-              }
-            : v,
-        ),
-      }),
-      'project',
-      'Project marked ' + status.toLowerCase(),
-    );
+  const persist = async (item: Project, action: 'status' | 'delete') => {
+    if (busy) return;
     setMenu(null);
+    setBusy(true);
+    setFailure('');
+    const error = await mutateProject(item, action);
+    setBusy(false);
+    if (error) return setFailure(error);
+    if (action === 'delete') back('/projects');
   };
+  const setStatus = (status: Project['status']) => persist({
+    ...p, status, tasks: status === 'Completed' ? p.tasks.map(t => ({ ...t, done: true })) : p.tasks,
+  }, 'status');
   return (
     <Screen detail>
       <View style={layout.between}>
         <Back fallback="/projects" />
-        <IconButton icon="dots" label="Project actions" onPress={() => setMenu('actions')} />
+        <IconButton icon="dots" label="Project actions" onPress={() => !busy && setMenu('actions')} />
       </View>
+      {busy && <T>Saving project…</T>}
+      {!!failure && <T accessibilityRole="alert">{failure} Reopen Project actions to retry.</T>}
       <ProjectArt seed={id} size={58} />
       <Header title={p.name} subtitle={p.description} eyebrow="Project" />
       <View style={layout.wrap}>
@@ -168,19 +167,7 @@ export default function ProjectDetail() {
           title="Delete project?"
           body="This removes the project and its tasks. Its invoices and expenses stay in your financial records."
           close={() => setMenu(null)}
-          onConfirm={() => {
-            change(
-              (r) => ({
-                ...r,
-                projects: r.projects.filter((v) => v.id !== id),
-                invoices: r.invoices.map((i) => (i.projectId === id ? { ...i, projectId: '' } : i)),
-                expenses: r.expenses.map((e) => (e.projectId === id ? { ...e, projectId: '' } : e)),
-              }),
-              'project',
-              'Project deleted',
-            );
-            back('/projects');
-          }}
+          onConfirm={() => persist(p, 'delete')}
         />
       )}
     </Screen>

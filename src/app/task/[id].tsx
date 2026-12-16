@@ -1,3 +1,4 @@
+import { ProjectStatus } from '@/components/ProjectStatus';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
 import { dateLabel } from '@/services/ledger';
@@ -6,7 +7,8 @@ import { Back, Button, Card, Header, Missing, Row, Screen, T } from '@/component
 import { TaskCheck } from '@/components/records/TaskCheck';
 export default function TaskDetail() {
   const { id, projectId } = useLocalSearchParams<{ id: string; projectId: string }>(),
-    { records } = useWorkspace();
+    { records, projectsLoading, projectsError } = useWorkspace();
+  if (projectsLoading || projectsError) return <ProjectStatus detail />;
   const p = records.projects.find((v) => v.id === projectId),
     t = p?.tasks.find((v) => v.id === id);
   if (!p || !t) return <Missing />;

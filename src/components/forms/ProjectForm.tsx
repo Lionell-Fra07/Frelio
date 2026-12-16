@@ -1,11 +1,16 @@
+import { useState } from 'react';
+import { uuid } from 'expo';
 import { DateField, Field, Select, optionsOf } from '@/components/ui/fields';
-import { back } from '@/components/ui/primitives';
-import { useWorkspace, upsert } from '@/services/workspace';
-import { id, iso, validDate } from '@/services/ledger';
+import { back, T } from '@/components/ui/primitives';
+import { useWorkspace } from '@/services/workspace';
+import { iso, validDate } from '@/services/ledger';
 import { currencies, statuses, priorities, type Project } from '@/types/workspace';
 import { FormLayout, decimal, useDraft } from './FormLayout';
 export function ProjectForm({ project, clientId }: { project?: Project; clientId?: string }) {
-  const { change, records, profile } = useWorkspace();
+  const { mutateProject, records, profile, projectsError } = useWorkspace();
+  const [projectId] = useState(() => project?.id ?? uuid.v4());
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
   const {
     draft: d,
     field,
@@ -24,12 +29,17 @@ export function ProjectForm({ project, clientId }: { project?: Project; clientId
     notes: project?.notes ?? '',
     milestones: project?.milestones.join('\n') ?? '',
   });
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
+    setFailure('');
     const e: Record<string, string> = {};
     if (!d.name.trim()) e.name = 'Give this project a name.';
+    if (d.name.trim().length > 200) e.name = 'Use 200 characters or fewer.';
+    if (d.clientId && !records.clients.some(c => c.id === d.clientId))
+      e.clientId = 'Choose an available client or No client.';
     if (d.budget && !Number.isFinite(decimal(d.budget)))
       e.budget = 'Enter a positive amount or zero, with up to two decimal places.';
-    if (d.start && !validDate(d.start)) e.start = 'Choose a valid date.';
+    if (!validDate(d.start)) e.start = 'Choose a valid date.';
     if (d.due && (!validDate(d.due) || d.due < d.start))
       e.due = 'Choose a deadline on or after the start date.';
     setErrors(e);
@@ -37,7 +47,7 @@ export function ProjectForm({ project, clientId }: { project?: Project; clientId
     const item: Project = {
       ...d,
       name: d.name.trim(),
-      id: project?.id ?? id(),
+      id: projectId,
       budget: decimal(d.budget || '0'),
       milestones: d.milestones
         .split('\n')
@@ -47,20 +57,23 @@ export function ProjectForm({ project, clientId }: { project?: Project; clientId
         d.status === 'Completed' ? { ...t, done: true } : t,
       ),
     };
-    change(
-      (r) => ({ ...r, projects: upsert(r.projects, item) }),
-      'project',
-      project ? 'Project updated' : 'Project created',
-    );
+    setSaving(true);
+    const error = await mutateProject(item, project ? 'edit' : 'create');
+    setSaving(false);
+    if (error) return setFailure(error);
     back('/projects');
   };
   return (
     <FormLayout
       title={project ? 'Edit project' : 'New project'}
       save={save}
-      label={project ? 'Save changes' : 'Create project'}
+      saving={saving}
+      workspaceLabel="My workspace"
+      extra={failure ? <T accessibilityRole="alert">{failure}</T> : null}
+      label={projectsError ? 'Save locally and retry import' : project ? 'Save changes' : 'Create project'}
       error={Object.values(errors).some(Boolean)}
     >
+      {!!projectsError && <T accessibilityRole="alert">{projectsError}</T>}
       <Field
         label="Project name"
         value={d.name}
@@ -79,9 +92,12 @@ export function ProjectForm({ project, clientId }: { project?: Project; clientId
         onChange={(v) => field('clientId', v)}
         options={[
           { id: '', name: 'No client' },
+          ...(d.clientId && !records.clients.some(c => c.id === d.clientId)
+            ? [{ id: d.clientId, name: 'Missing client — choose an assignment' }] : []),
           ...records.clients.map((c) => ({ id: c.id, name: c.company || c.name })),
         ]}
       />
+      {!!errors.clientId && <T accessibilityRole="alert">{errors.clientId}</T>}
       <DateField
         label="Start date"
         value={d.start}

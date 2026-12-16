@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { DateField, Field, Select, optionsOf } from '@/components/ui/fields';
-import { back } from '@/components/ui/primitives';
+import { back, T } from '@/components/ui/primitives';
 import { useWorkspace, upsert } from '@/services/workspace';
 import { id } from '@/services/ledger';
 import { priorities, type Project, type Task, type Priority } from '@/types/workspace';
 import { FormLayout, useDraft } from './FormLayout';
 export function TaskForm({ project, task }: { project: Project; task?: Task }) {
-  const { change } = useWorkspace(),
+  const [failure, setFailure] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { mutateProject } = useWorkspace(),
     {
       draft: d,
       field,
@@ -14,32 +17,25 @@ export function TaskForm({ project, task }: { project: Project; task?: Task }) {
     } = useDraft<Task>(
       task ?? { id: '', name: '', notes: '', due: '', done: false, priority: 'Normal' },
     );
-  function save() {
+  async function save() {
     if (!d.name.trim()) {
       setErrors({ name: 'Enter a task name.' });
       return;
     }
     const item = { ...d, id: task?.id ?? id(), name: d.name.trim() };
-    change(
-      (r) => ({
-        ...r,
-        projects: r.projects.map((p) =>
-          p.id === project.id
-            ? {
-                ...p,
-                status: p.status === 'Completed' && !item.done ? 'Active' : p.status,
-                tasks: upsert(p.tasks, item),
-              }
-            : p,
-        ),
-      }),
-      'task',
-      task ? 'Task updated' : 'Task added',
-    );
+    setSaving(true);
+    const error = await mutateProject({
+      ...project,
+      status: project.status === 'Completed' && !item.done ? 'Active' : project.status,
+      tasks: upsert(project.tasks, item),
+    }, 'task');
+    setSaving(false);
+    if (error) return setFailure(error);
     back('/projects');
   }
   return (
-    <FormLayout title={task ? 'Edit task' : 'Add task'} save={save}>
+    <FormLayout title={task ? 'Edit task' : 'Add task'} save={save} saving={saving}>
+      {!!failure && <T accessibilityRole="alert">{failure}</T>}
       <Field
         label="Task name"
         value={d.name}

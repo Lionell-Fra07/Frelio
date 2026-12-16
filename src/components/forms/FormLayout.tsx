@@ -8,6 +8,8 @@ export function FormLayout({
   title,
   children,
   save,
+  saving = false,
+  workspaceLabel,
   label = 'Save changes',
   extra,
   error,
@@ -15,6 +17,8 @@ export function FormLayout({
   title: string;
   children: ReactNode;
   save: () => void;
+  saving?: boolean;
+  workspaceLabel?: string;
   label?: string;
   extra?: ReactNode;
   error?: boolean;
@@ -26,7 +30,7 @@ export function FormLayout({
       <Back />
       <Header
         title={title}
-        eyebrow={state.mode === 'demo' ? 'Demo workspace' : 'Local workspace'}
+        eyebrow={state.mode === 'demo' ? 'Demo workspace' : workspaceLabel ?? 'Local workspace'}
       />
       <View style={{ gap: 16 }}>{children}</View>
       {error && (
@@ -35,7 +39,7 @@ export function FormLayout({
         </T>
       )}
       <View style={layout.stack}>
-        <Button label={label} icon="check" onPress={save} />
+        <Button label={label} icon="check" onPress={save} loading={saving} />
         {extra}
       </View>
     </Screen>

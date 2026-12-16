@@ -6,25 +6,18 @@ import type { Task } from '@/types/workspace';
 import { usePalette } from '@/hooks/use-theme';
 import { useWorkspace } from '@/services/workspace';
 export function TaskCheck({ task, projectId }: { task: Task; projectId: string }) {
-  const { change } = useWorkspace(),
+  const { records, mutateProject, notify } = useWorkspace(),
     p = usePalette();
-  const toggle = () =>
-    change(
-      (r) => ({
-        ...r,
-        projects: r.projects.map((v) =>
-          v.id !== projectId
-            ? v
-            : {
-                ...v,
-                status: task.done && v.status === 'Completed' ? 'Active' : v.status,
-                tasks: v.tasks.map((t) => (t.id === task.id ? { ...t, done: !t.done } : t)),
-              },
-        ),
-      }),
-      'task',
-      task.done ? 'Task reopened' : 'Task completed',
-    );
+  const toggle = async () => {
+    const project = records.projects.find(v => v.id === projectId);
+    if (!project) return;
+    const error = await mutateProject({
+      ...project,
+      status: task.done && project.status === 'Completed' ? 'Active' : project.status,
+      tasks: project.tasks.map(t => t.id === task.id ? { ...t, done: !t.done } : t),
+    }, 'task');
+    if (error) notify(error);
+  };
   return (
     <Tap
       role="checkbox"

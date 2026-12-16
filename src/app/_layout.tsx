@@ -9,36 +9,50 @@ import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { WorkspaceProvider, useWorkspace } from '@/services/workspace';
-import { AuthProvider, useAuth } from '@/services/auth';
+import { AuthProvider, isValidCallbackUrl, useAuth } from '@/services/auth';
 import { useDarkMode, usePalette } from '@/hooks/use-theme';
 import { Button, T, layout } from '@/components/ui/primitives';
 import { Wordmark } from '@/components/navigation/WorkspaceNav';
 export const unstable_settings = { anchor: '(tabs)' };
 function Navigation() {
-  const { status, recoveryPending } = useAuth(),
+  const { status, recoveryPending, incomingUrl, session } = useAuth(),
     { ready, loadError, saveError, notice, retry } = useWorkspace(),
     p = usePalette(),
     dark = useDarkMode(),
     insets = useSafeAreaInsets(),
     reduce = useReducedMotion();
   const pathname = usePathname();
+  const onCallback = pathname === '/auth/callback';
+  const needsCallback = !!incomingUrl && isValidCallbackUrl(incomingUrl);
   const [loaded, fontError] = useFonts({
     DMRegular: DMSans_400Regular,
     DMMedium: DMSans_500Medium,
     DMBold: DMSans_700Bold,
   });
   useEffect(() => {
+    if (!__DEV__) return;
+    const route = ['/', '/sign-in', '/verify-email', '/auth/callback', '/reset-password', '/onboarding']
+      .find(path => path === pathname) ?? 'other';
+    console.info('[Frelio auth] route', route, 'session', !!session, 'status', status);
+  }, [pathname, session, status]);
+  useEffect(() => {
+    if (onCallback) return;
+    if (needsCallback) {
+      // Let Router handle the link first. Recover only if it left us on another screen.
+      const timer = setTimeout(() => router.replace('/auth/callback' as Href), 0);
+      return () => clearTimeout(timer);
+    }
     if (status !== 'authenticated' || !ready || (!loaded && !fontError)) return;
     if (recoveryPending && pathname !== '/reset-password') {
       const timer = setTimeout(() => router.replace('/reset-password' as Href), 0);
       return () => clearTimeout(timer);
     }
-    if (!recoveryPending && (pathname === '/auth/callback' || pathname === '/reset-password')) {
+    if (!recoveryPending && pathname === '/reset-password') {
       const timer = setTimeout(() => router.replace('/' as Href), 0);
       return () => clearTimeout(timer);
     }
-  }, [fontError, loaded, pathname, ready, recoveryPending, status]);
-  if (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError))
+  }, [fontError, loaded, needsCallback, onCallback, pathname, ready, recoveryPending, status]);
+  if (!needsCallback && !onCallback && (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError)))
     return (
       <View
         style={{

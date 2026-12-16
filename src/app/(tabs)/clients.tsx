@@ -1,3 +1,4 @@
+import { ClientStatus } from '@/components/ClientStatus';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useWorkspace } from '@/services/workspace';
@@ -17,11 +18,12 @@ import {
 import { Icon } from '@/components/ui/Icon';
 import { usePalette } from '@/hooks/use-theme';
 export default function Clients() {
-  const { records, state } = useWorkspace(),
+  const { records, state, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
     [q, setQ] = useState(''),
     [sort, setSort] = useState('A–Z'),
     p = usePalette();
-  const data = records.clients
+  const unavailable = clientsLoading || !!clientsError;
+  const data = (unavailable ? [] : records.clients)
     .filter((c) =>
       (c.name + ' ' + c.company + ' ' + c.email).toLowerCase().includes(q.trim().toLowerCase()),
     )
@@ -35,12 +37,12 @@ export default function Clients() {
           <Header
             eyebrow={state.mode === 'demo' ? 'Demo workspace' : 'My workspace'}
             title="Clients"
-            subtitle={
+            subtitle={unavailable ? undefined :
               records.clients.length +
               (records.clients.length === 1 ? ' client relationship' : ' client relationships')
             }
           />
-          <Button icon="plus" label="Add client" onPress={() => edit('client')} />
+          <Button icon="plus" label="Add client" disabled={unavailable} onPress={() => edit('client')} />
           <Search placeholder="Search clients, companies or email" value={q} onChange={setQ} />
           <Choices options={['A–Z', 'Z–A']} value={sort} onChange={setSort} />
         </>
@@ -70,13 +72,13 @@ export default function Clients() {
               </T>
             )}
             <T variant="small" color={owed ? p.amber : p.teal}>
-              {active} active {active === 1 ? 'project' : 'projects'}
+              {projectsLoading || projectsError ? 'Project count unavailable' : active + (active === 1 ? ' active project' : ' active projects')}
               {owed ? ' · Payment outstanding' : ''}
             </T>
           </Card>
         );
       }}
-      empty={
+      empty={unavailable ? <ClientStatus /> :
         <Empty
           icon="client"
           title={q ? 'No matching clients' : 'No clients yet'}

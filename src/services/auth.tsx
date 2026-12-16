@@ -1,8 +1,9 @@
 import * as Linking from 'expo-linking';
 import type { EmailOtpType, Session, User } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { isSupabaseConfigured, supabase } from '@/config/supabase';
+import { authParams, nextAuthCallback, traceAuthFields } from './auth-callback';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 export type AuthUrlResult = { type: 'recovery' | 'verified' | 'none'; error: string | null };
@@ -19,6 +20,7 @@ type AuthContextValue = {
   status: AuthStatus;
   isLoading: boolean;
   recoveryPending: boolean;
+  incomingUrl: string | null | undefined;
   signUp: (email: string, password: string) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signOut: () => Promise<AuthResult>;
@@ -69,18 +71,7 @@ function invalidEmail(): AuthResult {
   return { error: 'Enter a valid email address.' };
 }
 
-function parseParams(value: string) {
-  const params = new URLSearchParams(value.replace(/^[?#]/, ''));
-  return Object.fromEntries(params.entries());
-}
-
-function authParams(url: string) {
-  const [beforeHash, hash = ''] = url.split('#', 2);
-  const query = beforeHash.split('?', 2)[1] ?? '';
-  return { ...parseParams(query), ...parseParams(hash) };
-}
-
-function isValidCallbackUrl(url: string) {
+export function isValidCallbackUrl(url: string) {
   const parsed = Linking.parse(url);
   const scheme = parsed.scheme?.toLowerCase();
   const route = [parsed.hostname, parsed.path]
@@ -88,10 +79,11 @@ function isValidCallbackUrl(url: string) {
     .join('/')
     .replace(/^\/+|\/+$/g, '');
   if (scheme === 'frelio') return route === 'auth/callback';
-  if (scheme === 'exp' || scheme === 'exps') return route.endsWith('auth/callback');
+  const callbackPath = route === 'auth/callback' || route.endsWith('/auth/callback');
+  if (scheme === 'exp' || scheme === 'exps') return callbackPath;
   if (scheme === 'http' || scheme === 'https') {
     const expected = Linking.parse(authRedirectUrl());
-    return parsed.hostname === expected.hostname && route.endsWith('auth/callback');
+    return parsed.hostname === expected.hostname && callbackPath;
   }
   return false;
 }
@@ -100,40 +92,84 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [status, setStatus] = useState<AuthStatus>(isSupabaseConfigured ? 'loading' : 'unauthenticated');
   const [recoveryPending, setRecoveryPending] = useState(false);
+  const sessionRevision = useRef(0);
+  const applySession = useCallback((next: Session | null) => {
+    sessionRevision.current++;
+    setSession(next);
+    setStatus(next ? 'authenticated' : 'unauthenticated');
+    if (!next) setRecoveryPending(false);
+  }, []);
+
+  // Listen above the navigator. The callback screen may not exist at launch or resume.
+  const linkingUrl = Linking.useLinkingURL();
+  const live = useMemo(() => nextAuthCallback([linkingUrl], null, false), [linkingUrl]);
+  const [event, setEvent] = useState<{ candidate: typeof live; observed: typeof live }>();
+  // A later hook update must not be masked by an older runtime event.
+  const runtime = event?.observed === live ? event.candidate : null;
+  const receiveUrl = useEffectEvent((url: string) => {
+    traceAuthFields('runtime', url);
+    const candidate = nextAuthCallback([url], null, false);
+    if (__DEV__) console.info('[Frelio auth] runtime', candidate ? 'candidate' : 'no-complete-payload');
+    if (candidate) setEvent({ candidate, observed: live });
+  });
+  // Router's native URL event can arrive without Expo's onURLReceived notification.
+  // Keep this subscription independent of the one-time initial URL lookup.
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({ url }) => receiveUrl(url));
+    return () => subscription.remove();
+  }, []);
+  useEffect(() => {
+    if (linkingUrl) traceAuthFields('linking', linkingUrl);
+  }, [linkingUrl]);
+  const [initial, setInitial] = useState<ReturnType<typeof nextAuthCallback>>();
+  const [consumedKey, setConsumedKey] = useState<string | null>(null);
+  // Use the native destination in the same render as any mirrored Router params.
+  const source = runtime ?? live ?? initial;
+  const incomingUrl = source === undefined ? undefined : source && source.key !== consumedKey ? source.url : null;
+  useEffect(() => {
+    if (runtime || live || initial !== undefined) return;
+    let active = true;
+    void Linking.getInitialURL().catch(() => null).then(url => {
+      if (active) setInitial(nextAuthCallback([url], null, false));
+    });
+    return () => { active = false; };
+  }, [initial, live, runtime]);
+  useEffect(() => {
+    if (__DEV__ && source !== undefined) {
+      console.info('[Frelio auth] link', runtime ? 'runtime' : live ? 'linking' : 'initial', source?.kind ?? 'none',
+        'callback', !!source && isValidCallbackUrl(source.url));
+      if (source && source.key === consumedKey) console.info('[Frelio auth] selection already-consumed');
+    }
+  }, [consumedKey, live, runtime, source]);
 
   useEffect(() => {
     if (!supabase) return;
     let active = true;
+    const revision = sessionRevision.current;
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) {
-        setSession(null);
-        setStatus('unauthenticated');
-        return;
-      }
-      setSession(data.session);
-      setStatus(data.session ? 'authenticated' : 'unauthenticated');
+      if (active && sessionRevision.current === revision) applySession(error ? null : data.session);
     });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      if (!active) return;
-      setSession(nextSession);
-      setStatus(nextSession ? 'authenticated' : 'unauthenticated');
+      if (!active || (event === 'INITIAL_SESSION' && sessionRevision.current !== revision)) return;
+      applySession(nextSession);
       if (event === 'PASSWORD_RECOVERY') setRecoveryPending(true);
     });
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [applySession]);
 
   useEffect(() => {
     const client = supabase;
     if (!client || Platform.OS === 'web') return;
     const refresh = (state: AppStateStatus | null) => {
-      if (state === 'active') client.auth.startAutoRefresh();
-      else client.auth.stopAutoRefresh();
+      if (state === 'active') {
+        if (__DEV__) console.info('[Frelio auth] app active');
+        client.auth.startAutoRefresh();
+      } else client.auth.stopAutoRefresh();
     };
     refresh((AppState.currentState as AppStateStatus | null | undefined) ?? null);
     const subscription = AppState.addEventListener('change', refresh);
@@ -211,56 +247,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshSession = useCallback(async (): Promise<AuthResult> => {
     if (!supabase) return invalidConfiguration();
+    const revision = sessionRevision.current;
     const { data, error } = await supabase.auth.getSession();
     if (error) return { error: friendlyError(error) };
-    setSession(data.session);
-    setStatus(data.session ? 'authenticated' : 'unauthenticated');
+    if (sessionRevision.current === revision) applySession(data.session);
     return { error: null, user: data.session?.user, session: data.session };
-  }, []);
+  }, [applySession]);
 
   const handleAuthUrl = useCallback(async (url: string): Promise<AuthUrlResult> => {
+    setInitial(null);
+    setConsumedKey(nextAuthCallback([url], null, false)?.key ?? null);
     if (!supabase) return { type: 'none', error: invalidConfiguration().error };
     if (!isValidCallbackUrl(url)) return { type: 'none', error: 'This authentication link is not valid for Frelio.' };
     const params = authParams(url);
-    if (params.error) {
-      return { type: 'none', error: friendlyError(new Error(params.error_description || params.error)) };
+    if (params.error || params.error_code || params.error_description) {
+      return { type: 'none', error: friendlyError(new Error(params.error_description || params.error_code || params.error)) };
     }
     const recovery = params.type === 'recovery';
-    if (params.code) {
-      const { error } = await supabase.auth.exchangeCodeForSession(params.code);
-      if (error) return { type: 'none', error: friendlyError(error) };
-      setRecoveryPending(recovery);
-      return { type: recovery ? 'recovery' : 'verified', error: null };
-    }
-    if (params.access_token && params.refresh_token) {
-      const { error } = await supabase.auth.setSession({
-        access_token: params.access_token,
-        refresh_token: params.refresh_token,
-      });
-      if (error) return { type: 'none', error: friendlyError(error) };
-      setRecoveryPending(recovery);
-      return { type: recovery ? 'recovery' : 'verified', error: null };
-    }
-    if (params.token_hash && params.type) {
-      const allowedTypes: EmailOtpType[] = ['email', 'recovery', 'invite', 'email_change', 'magiclink', 'signup'];
-      if (!allowedTypes.includes(params.type as EmailOtpType)) {
-        return { type: 'none', error: 'This authentication link is not valid for Frelio.' };
+    try {
+      let result;
+      if (params.code) {
+        if (__DEV__) console.info('[Frelio auth] exchange start');
+        result = await supabase.auth.exchangeCodeForSession(params.code);
+      } else if (params.access_token && params.refresh_token) {
+        if (__DEV__) console.info('[Frelio auth] exchange start');
+        result = await supabase.auth.setSession({
+          access_token: params.access_token,
+          refresh_token: params.refresh_token,
+        });
+      } else if (params.token_hash && params.type) {
+        const allowedTypes: EmailOtpType[] = ['email', 'recovery', 'invite', 'email_change', 'magiclink', 'signup'];
+        if (!allowedTypes.includes(params.type as EmailOtpType)) {
+          return { type: 'none', error: 'This authentication link is not valid for Frelio.' };
+        }
+        if (__DEV__) console.info('[Frelio auth] exchange start');
+        result = await supabase.auth.verifyOtp({
+          token_hash: params.token_hash,
+          type: params.type as EmailOtpType,
+        });
+      } else if (recovery && session) {
+        setRecoveryPending(true);
+        return { type: 'recovery', error: null };
+      } else {
+        return { type: 'none', error: 'This authentication link has expired or is incomplete.' };
       }
-      const { error } = await supabase.auth.verifyOtp({
-        token_hash: params.token_hash,
-        type: params.type as EmailOtpType,
-      });
-      if (error) return { type: 'none', error: friendlyError(error) };
-      const isRecovery = params.type === 'recovery';
-      setRecoveryPending(isRecovery);
-      return { type: isRecovery ? 'recovery' : 'verified', error: null };
+      if (result.error) throw result.error;
+      if (!result.data.session?.user?.id) {
+        if (__DEV__) console.info('[Frelio auth] exchange no-session');
+        return { type: 'none', error: 'No session was created. Request a new link or sign in to continue.' };
+      }
+      applySession(result.data.session);
+      if (recovery) setRecoveryPending(true);
+      return { type: recovery ? 'recovery' : 'verified', error: null };
+    } catch (error) {
+      return { type: 'none', error: friendlyError(error, 'Could not sign you in. Request a new link and try again.') };
     }
-    if (recovery && session) {
-      setRecoveryPending(true);
-      return { type: 'recovery', error: null };
-    }
-    return { type: 'none', error: 'This authentication link has expired or is incomplete.' };
-  }, [session]);
+  }, [applySession, session]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -270,6 +312,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       isLoading: status === 'loading',
       recoveryPending,
+      incomingUrl,
       signUp,
       signIn,
       signOut,
@@ -280,7 +323,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       handleAuthUrl,
       clearRecovery: () => setRecoveryPending(false),
     }),
-    [handleAuthUrl, recoveryPending, refreshSession, resendVerificationEmail, resetPasswordForEmail, session, signIn, signOut, signUp, status, updatePassword],
+    [handleAuthUrl, incomingUrl, recoveryPending, refreshSession, resendVerificationEmail, resetPasswordForEmail, session, signIn, signOut, signUp, status, updatePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

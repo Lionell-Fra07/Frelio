@@ -1,3 +1,5 @@
+import { ProjectStatus } from '@/components/ProjectStatus';
+import { ClientStatus } from '@/components/ClientStatus';
 import { useState } from 'react';
 import { View, Linking } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -21,8 +23,11 @@ import {
 import { Confirm } from '@/components/ui/fields';
 export default function ClientDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
-    { records, change, notify } = useWorkspace(),
+    { records, mutateClient, notify, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
+    [deleting, setDeleting] = useState(false),
+    [failure, setFailure] = useState(''),
     [remove, setRemove] = useState(false);
+  if (clientsLoading || clientsError) return <ClientStatus detail />;
   const c = records.clients.find((v) => v.id === id);
   if (!c) return <Missing />;
   const projects = records.projects.filter((v) => v.clientId === id),
@@ -97,7 +102,7 @@ export default function ClientDetail() {
           action="New project"
           onPress={() => edit('project', { clientId: id })}
         />
-        {projects.length ? (
+        {projectsLoading || projectsError ? <ProjectStatus /> : projects.length ? (
           projects.map((v) => (
             <Row
               key={v.id}
@@ -131,25 +136,20 @@ export default function ClientDetail() {
           <T muted>No invoices for this client yet.</T>
         )}
       </Card>
-      <Button label="Delete client" danger icon="trash" onPress={() => setRemove(true)} />
+      {!!failure && <T accessibilityRole="alert">{failure}</T>}
+      <Button label={failure ? 'Retry delete' : 'Delete client'} loading={deleting} disabled={projectsLoading} danger icon="trash" onPress={() => setRemove(true)} />
       {remove && (
         <Confirm
           title="Delete client?"
           body="This removes the contact and clears its project assignments. Existing invoices keep a copy of the billing details."
           close={() => setRemove(false)}
-          onConfirm={() => {
-            change(
-              (r) => ({
-                ...r,
-                clients: r.clients.filter((v) => v.id !== id),
-                projects: r.projects.map((v) => (v.clientId === id ? { ...v, clientId: '' } : v)),
-                invoices: r.invoices.map((i) =>
-                  i.clientId === id ? { ...i, billingClient: i.billingClient ?? c } : i,
-                ),
-              }),
-              'client',
-              'Client deleted',
-            );
+          onConfirm={async () => {
+            setRemove(false);
+            setFailure('');
+            setDeleting(true);
+            const error = await mutateClient(c, 'delete');
+            setDeleting(false);
+            if (error) return setFailure(error);
             back('/clients');
           }}
         />

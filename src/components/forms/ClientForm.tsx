@@ -1,17 +1,24 @@
+import { useState } from 'react';
+import { uuid } from 'expo';
 import { Field } from '@/components/ui/fields';
-import { back } from '@/components/ui/primitives';
-import { useWorkspace, upsert } from '@/services/workspace';
-import { id } from '@/services/ledger';
+import { back, T } from '@/components/ui/primitives';
+import { useWorkspace } from '@/services/workspace';
 import type { Client } from '@/types/workspace';
 import { FormLayout, emailOK, useDraft } from './FormLayout';
 export function ClientForm({ client }: { client?: Client }) {
-  const { change } = useWorkspace(),
+  const [clientId] = useState(() => client?.id ?? uuid.v4());
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
+  const { mutateClient } = useWorkspace(),
     { draft, field, errors, setErrors } = useDraft(
       client ?? { id: '', name: '', company: '', email: '', phone: '', address: '', notes: '' },
     );
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
+    setFailure('');
     const e: Record<string, string> = {};
     if (!draft.name.trim()) e.name = 'Enter a client name.';
+    if (draft.name.trim().length > 200) e.name = 'Use 200 characters or fewer.';
     if (!emailOK(draft.email.trim())) e.email = 'Enter a valid email address.';
     if (draft.phone && !/^\+?[\d() .-]{5,25}$/.test(draft.phone.trim()))
       e.phone = 'Enter a valid phone number.';
@@ -19,23 +26,25 @@ export function ClientForm({ client }: { client?: Client }) {
     if (Object.keys(e).length) return;
     const item = {
       ...draft,
-      id: client?.id ?? id(),
+      id: clientId,
       name: draft.name.trim(),
       company: draft.company.trim(),
       email: draft.email.trim(),
       phone: draft.phone.trim(),
     };
-    change(
-      (r) => ({ ...r, clients: upsert(r.clients, item) }),
-      'client',
-      client ? 'Client updated' : 'Client added',
-    );
+    setSaving(true);
+    const error = await mutateClient(item, client ? 'edit' : 'create');
+    setSaving(false);
+    if (error) return setFailure(error);
     back('/clients');
   };
   return (
     <FormLayout
       title={client ? 'Edit client' : 'Add client'}
       save={save}
+      saving={saving}
+      workspaceLabel="My workspace"
+      extra={failure ? <T accessibilityRole="alert">{failure} Tap the button again to retry.</T> : null}
       label={client ? 'Save changes' : 'Add client'}
       error={Object.values(errors).some(Boolean)}
     >

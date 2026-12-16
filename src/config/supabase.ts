@@ -1,7 +1,6 @@
 import 'expo-sqlite/localStorage/install';
 import 'react-native-url-polyfill/auto';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import type { Database } from '@/types/database.generated';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -13,7 +12,7 @@ const authStorage = typeof localStorage === 'undefined' ? undefined : localStora
 
 export const supabase =
   supabaseUrl && supabasePublishableKey
-    ? createClient(supabaseUrl, supabasePublishableKey, {
+    ? createClient<Database>(supabaseUrl, supabasePublishableKey, {
         auth: {
           ...(authStorage ? { storage: authStorage } : {}),
           autoRefreshToken: true,
