@@ -118,8 +118,8 @@ test('local Supabase: project screens, client mapping, selectors, two accounts a
   const clean = await open(t, db, login.user);
   const design = clean.list.find(p => p.id === created.id);
   assert.deepEqual(design, { ...created, clientId: clean.ctx.records.clients.find(c => c.name === 'Second').id,
-    name: 'Design', status: 'On hold', milestones: [] });
-  assert.equal(clean.list.find(p => p.name === 'Old work').tasks.length, 0);
+    name: 'Design', status: 'On hold', milestones: ['A', 'B'] });
+  assert.equal(clean.list.find(p => p.name === 'Old work').tasks.length, 1);
   await ui.go('list');
   await ui.press('Open Second');
   await ui.press('Delete client');

@@ -1,3 +1,4 @@
+import { ExpenseStatus, InvoiceStatus } from '@/components/InvoiceStatus';
 import { ProjectStatus } from '@/components/ProjectStatus';
 import { ClientStatus } from '@/components/ClientStatus';
 import { useLocalSearchParams } from 'expo-router';
@@ -15,7 +16,7 @@ export default function Editor() {
       clientId?: string;
       projectId?: string;
     }>(),
-    { records, clientsLoading, clientsError, projectsLoading, projectsError, conflictId } = useWorkspace();
+    { records, expensesLoading, expensesError, invoicesLoading, invoicesError, clientsLoading, clientsError, projectsLoading, projectsError, conflictId } = useWorkspace();
   if (kind !== 'client' && (projectsLoading || (projectsError && !(kind === 'project' && id && id === conflictId))))
     return <ProjectStatus detail />;
   switch (kind) {
@@ -29,6 +30,7 @@ export default function Editor() {
       return id && !p ? <Missing /> : <ProjectForm project={p} clientId={clientId} />;
     }
     case 'invoice': {
+      if (invoicesLoading || invoicesError) return <InvoiceStatus detail />;
       const i = records.invoices.find((v) => v.id === id);
       return id && !i ? (
         <Missing />
@@ -37,6 +39,7 @@ export default function Editor() {
       );
     }
     case 'expense': {
+      if (expensesLoading || expensesError) return <ExpenseStatus detail />;
       const e = records.expenses.find((v) => v.id === id);
       return id && !e ? <Missing /> : <ExpenseForm expense={e} />;
     }

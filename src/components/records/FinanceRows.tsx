@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { Badge, Card, Row, T, layout } from '@/components/ui/primitives';
 import { usePalette } from '@/hooks/use-theme';
 import type { Expense, Invoice } from '@/types/workspace';
-import { amount, clientName, dateLabel, money, invoiceStatus } from '@/services/ledger';
+import { amount, invoiceClientName, dateLabel, money, invoiceStatus } from '@/services/ledger';
 import { edit, openInvoice } from '@/services/navigation';
 import { useWorkspace } from '@/services/workspace';
 export function InvoiceCard({ invoice: i }: { invoice: Invoice }) {
@@ -14,7 +14,7 @@ export function InvoiceCard({ invoice: i }: { invoice: Invoice }) {
         <View style={layout.flex}>
           <T variant="heading">{i.number}</T>
           <T variant="small" muted>
-            {clientName(records, i.clientId)}
+            {invoiceClientName(records, i)}
           </T>
         </View>
         <Badge value={invoiceStatus(i)} />

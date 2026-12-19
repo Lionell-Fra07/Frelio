@@ -33,7 +33,11 @@ const uuid = {
 const clients = compile('services/clients.ts', { expo: { uuid } });
 const ledger = compile('services/ledger.ts');
 const types = compile('types/workspace.ts');
-const projects = compile('services/projects.ts', { expo: { uuid }, './clients': clients, './ledger': ledger, '../types/workspace': types });
+const dependencies = { expo: { uuid }, './clients': clients, './ledger': ledger, '../types/workspace': types };
+const children = compile('services/project-children.ts', dependencies);
+const projects = compile('services/projects.ts', { ...dependencies, './project-children': children });
+const expenses = compile('services/expenses.ts', { ...dependencies, './project-children': children });
+const invoices = compile('services/invoices.ts', { ...dependencies, './project-children': children });
 const defaults = compile('services/workspace-defaults.ts');
 const legacy = { id: 'local42', name: 'Studio', company: '', phone: '', email: '', address: '', notes: '' };
 function fixture() {
@@ -41,15 +45,16 @@ function fixture() {
   cache.personal.clients.push(legacy);
   cache.personal.projects.push({ id: 'p', clientId: legacy.id, name: 'Old work', description: 'Legacy', start: '2026-01-02', due: '', budget: 12.34, currency: 'USD', status: 'Active', priority: 'High', notes: 'Keep', tasks: [], milestones: ['Start'] });
   cache.personal.invoices.push({ id: 'i', clientId: legacy.id, status: 'Draft', number: 'I-1',
-    items: [], discount: 0, tax: 0, currency: 'USD' });
+    projectId: '', issue: '2026-01-01', due: '2026-01-31', paidOn: '', notes: '',
+    items: [{ id: 'l', name: 'Design', quantity: 1, rate: 10 }], discount: 0, tax: 0, currency: 'USD' });
   cache.demo.clients.push({ ...legacy, id: 'sample' });
   return cache;
 }
 
 // Drive the actual React provider, screens, form and confirmation callbacks.
 // Native widgets, navigation and storage are in-memory doubles.
-async function mount(t, db, user, storage, service = clients, projectService = projects) {
-  const ui = { user, route: 'list', actions: {}, storage, alerts: [], metrics: {}, options: {}, inputs: {}, rows: [], kind: "client" };
+async function mount(t, db, user, storage, service = clients, projectService = projects, invoiceService = invoices) {
+  const ui = { user, route: 'list', actions: {}, storage, labels: [], values: [], subs: {}, alerts: [], metrics: {}, options: {}, inputs: {}, rows: [], kind: "client" };
   const root = createRoot({ nodeType: 11, addEventListener() {}, ownerDocument: { addEventListener() {} } });
   t.after(async () => { await act(() => root.unmount()); });
   const empty = () => null;
@@ -57,13 +62,15 @@ async function mount(t, db, user, storage, service = clients, projectService = p
   const controls = {
     Button: ({ label, onPress }) => { ui.actions[label] = onPress; return null; },
     Card: ({ children, label, onPress }) => { if (onPress) ui.actions[label] = onPress; return children; },
-    Screen: view, T: props => { if (props.accessibilityRole === 'alert') ui.alerts.push(props.children); return null; },
-    Badge: empty, Tap: ({ label, onPress }) => { ui.actions[label] = onPress; return null; },
+    Screen: view, T: props => {
+      if (Array.isArray(props.children) && props.children[1] === '%') ui.progress = props.children[0];
+      if (['section', 'value'].includes(props.variant)) ui.values.push(props.children); if (props.variant === 'label') ui.labels.push(props.children); if (props.accessibilityRole === 'alert') ui.alerts.push(props.children); return null; },
+    Badge: empty, Tap: ({ label, onPress, children }) => { if (label) ui.actions[label] = onPress; return children; },
     IconButton: ({ label, onPress }) => { ui.actions[label] = onPress; return null; },
     Avatar: empty,
-    Row: ({ title, onPress }) => { ui.rows.push(title); if (onPress) ui.actions[title] = onPress; return null; },
-    Section: ({ action, onPress }) => { if (action) ui.actions[action] = onPress; return null; }, Back: empty, Header: empty, Empty: empty, Choices: empty,
-    layout: {}, back: path => { ui.route = path === '/projects' ? 'projects' : 'list'; },
+    Row: ({ title, onPress, end, sub }) => { ui.subs[title] = sub; ui.rows.push(title); if (onPress) ui.actions[title] = onPress; return end ?? null; },
+    Section: ({ action, onPress }) => { if (action) ui.actions[action] = onPress; return null; }, Back: empty, Header: empty, Empty: empty, Choices: ({ options, onChange }) => { for (const v of options) ui.actions[v] = () => onChange(v); return null; },
+    layout: {}, back: path => { ui.route = path === '/projects' ? 'projects' : path === '/finances' ? 'finances' : 'list'; },
     ListScreen: ({ data, header, empty, render }) => {
       ui.list = data;
       return createElement(React.Fragment, {}, header, !data.length && empty, ...data.map(render));
@@ -77,7 +84,7 @@ async function mount(t, db, user, storage, service = clients, projectService = p
       FadeIn: { duration: () => ({ reduceMotion: empty }) }, ReduceMotion: {},
     },
     '@/types/workspace': types,
-    './projects': projectService,
+    './expenses': expenses, './projects': projectService, './invoices': invoiceService,
     '@/components/dashboard/MetricCard': { MetricCard: ({ label, value }) => { ui.metrics[label] = value; return null; } },
     '@/components/dashboard/RevenueChart': { RevenueChart: empty },
     '@/components/dashboard/HomeSections': { ActivityList: empty, NoProjects: empty, QuickActions: empty, WorkspaceLabel: empty, Upcoming: empty },
@@ -101,12 +108,25 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     '@/hooks/use-theme': { usePalette: () => ({}) },
     '@/components/ui/Icon': { Icon: empty },
     '@/services/navigation': {
+      openInvoice: id => { ui.id = id; ui.route = 'invoice'; },
       openClient: id => { ui.id = id; ui.route = 'detail'; },
       openProject: id => { ui.id = id; ui.route = 'project'; },
       edit: (kind, params) => { ui.kind = kind; ui.params = params; ui.id = params?.id; ui.route = 'form'; },
     },
   };
   const ws = modules['@/services/workspace'] = compile('services/workspace.tsx', modules);
+  modules['@/components/dashboard/RevenueChart'] = compile('components/dashboard/RevenueChart.tsx', {
+    ...modules,
+    'react-native-svg': { __esModule: true, default: empty, Defs: empty, LinearGradient: empty,
+      Stop: empty, Path: empty, Circle: empty, Line: empty },
+    '@/components/ui/primitives': { ...controls, T: props => {
+      if (props.variant === 'value') ui.income = props.children;
+      return null;
+    } },
+  });
+  modules['@/components/dashboard/HomeSections'].Upcoming = compile('components/dashboard/HomeSections.tsx', modules).Upcoming;
+  modules['@/components/InvoiceStatus'] = compile('components/InvoiceStatus.tsx', modules);
+  modules['@/components/records/FinanceRows'] = compile('components/records/FinanceRows.tsx', modules);
   modules['@/components/ClientStatus'] = compile('components/ClientStatus.tsx', modules);
   modules['./FormLayout'] = compile('components/forms/FormLayout.tsx', modules);
   modules['@/components/forms/ClientForm'] = compile('components/forms/ClientForm.tsx', modules);
@@ -116,9 +136,15 @@ async function mount(t, db, user, storage, service = clients, projectService = p
   for (const type of ['Project', 'Task', 'Invoice', 'Expense']) {
     modules['@/components/forms/' + type + 'Form'] = compile('components/forms/' + type + 'Form.tsx', modules);
   }
+  modules['@/components/forms/FormLayout'] = modules['./FormLayout'];
   const screens = {
+    settings: compile('app/settings/[section].tsx', modules).default,
+    deadlines: compile('app/deadlines.tsx', modules).default,
+    invoice: compile('app/invoice/[id].tsx', modules).default,
+    finances: compile('app/(tabs)/finances.tsx', modules).default,
     dashboard: compile('app/(tabs)/index.tsx', modules).default,
     projects: compile('app/(tabs)/projects.tsx', modules).default,
+    task: compile('app/task/[id].tsx', modules).default,
     project: compile('app/project/[id].tsx', modules).default,
     list: compile('app/(tabs)/clients.tsx', modules).default,
     detail: compile('app/client/[id].tsx', modules).default,
@@ -130,7 +156,10 @@ async function mount(t, db, user, storage, service = clients, projectService = p
   }
   ui.render = async () => act(async () => root.render(createElement(ws.WorkspaceProvider, {}, createElement(Probe))));
   ui.go = async (route, kind) => {
-    ui.route = route; ui.kind = kind; ui.id = undefined; ui.params = {}; ui.rows = [];
+    ui.income = undefined;
+    ui.metrics = {};
+    ui.progress = undefined;
+    ui.route = route; ui.labels = []; ui.kind = kind; ui.id = undefined; ui.params = route === 'settings' ? { section: 'invoicing' } : {}; ui.rows = [];
     await ui.render();
   };
   ui.press = async (label, value) => {
@@ -138,8 +167,8 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     await ui.render();
   };
   ui.wait = async () => {
-    for (let n = 0; n < 100 && (!ui.ctx.ready || ui.ctx.clientsLoading || ui.ctx.projectsLoading); n++) await act(() => delay(25));
-    assert.ok(ui.ctx.ready && !ui.ctx.clientsLoading && !ui.ctx.projectsLoading);
+    for (let n = 0; n < 100 && (!ui.ctx.ready || ui.ctx.clientsLoading || ui.ctx.projectsLoading || ui.ctx.expensesLoading || ui.ctx.invoicesLoading); n++) await act(() => delay(25));
+    assert.ok(ui.ctx.ready && !ui.ctx.clientsLoading && !ui.ctx.projectsLoading && !ui.ctx.expensesLoading && !ui.ctx.invoicesLoading);
   };
   await ui.render();
   return ui;
@@ -168,4 +197,4 @@ async function localStack(t) {
   };
   return { db, account, query };
 }
-export { mount, fixture, legacy, defaults, clients, projects, localStack };
+export { invoices, ledger, mount, fixture, legacy, defaults, clients, projects, localStack };

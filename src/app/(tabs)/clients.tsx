@@ -18,7 +18,7 @@ import {
 import { Icon } from '@/components/ui/Icon';
 import { usePalette } from '@/hooks/use-theme';
 export default function Clients() {
-  const { records, state, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
+  const { records, state, invoicesLoading, invoicesError, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
     [q, setQ] = useState(''),
     [sort, setSort] = useState('A–Z'),
     p = usePalette();
@@ -51,7 +51,7 @@ export default function Clients() {
         const active = records.projects.filter(
             (v) => v.clientId === c.id && v.status === 'Active',
           ).length,
-          owed = records.invoices.some((v) => v.clientId === c.id && v.status === 'Sent');
+          owed = !invoicesLoading && !invoicesError && records.invoices.some((v) => v.clientId === c.id && v.status === 'Sent');
         return (
           <Card onPress={() => openClient(c.id)} label={'Open ' + c.name}>
             <View style={layout.row}>

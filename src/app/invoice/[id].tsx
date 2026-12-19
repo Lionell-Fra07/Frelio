@@ -1,9 +1,14 @@
+import { useState } from 'react';
+import { InvoiceStatus } from '@/components/InvoiceStatus';
+import { Confirm } from '@/components/ui/fields';
+import type { Invoice } from '@/types/workspace';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
 import { dateLabel, invoiceStatus, iso, money, totals, lineCents } from '@/services/ledger';
 import { edit, openClient, openProject } from '@/services/navigation';
 import {
+  back,
   Back,
   Badge,
   Button,
@@ -18,28 +23,33 @@ import {
 } from '@/components/ui/primitives';
 export default function InvoiceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
-    { records, profile, change, notify } = useWorkspace(),
+    { records, profile, mutateInvoice, invoicesLoading, invoicesError, notify } = useWorkspace(),
     i = records.invoices.find((v) => v.id === id);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  if (invoicesLoading || invoicesError) return <InvoiceStatus detail />;
   if (!i) return <Missing />;
   const live = records.clients.find((c) => c.id === i.clientId),
     c = i.billingClient ?? live,
     p = records.projects.find((p) => p.id === i.projectId),
     s = totals(i.items, i.discount, i.tax);
+  const save = async (invoice: Invoice, action: 'edit' | 'delete') => {
+    if (busy) return;
+    setConfirm(false);
+    setBusy(true);
+    setFailure('');
+    const error = await mutateInvoice(invoice, action);
+    setBusy(false);
+    if (error) setFailure(error);
+    else if (action === 'delete') back('/finances');
+  };
   const status = (value: 'Sent' | 'Paid') => {
     if (value === 'Paid' && i.issue > iso()) {
       notify('The issue date is in the future. Update it before recording payment.');
       return;
     }
-    change(
-      (r) => ({
-        ...r,
-        invoices: r.invoices.map((v) =>
-          v.id === id ? { ...v, status: value, paidOn: value === 'Paid' ? iso() : '' } : v,
-        ),
-      }),
-      'invoice',
-      i.number + (value === 'Paid' ? ' marked as paid' : ' marked as sent'),
-    );
+    return save({ ...i, status: value, paidOn: value === 'Paid' ? iso() : '' }, 'edit');
   };
   return (
     <Screen detail>
@@ -72,7 +82,7 @@ export default function InvoiceDetail() {
         <Row
           title="Bill to"
           sub={
-            [c?.company, c?.name, c?.email, c?.address].filter(Boolean).join('\n') ||
+            [c?.company, c?.name, c?.email, c?.phone, c?.address].filter(Boolean).join('\n') ||
             'Archived client'
           }
           onPress={live ? () => openClient(live.id) : undefined}
@@ -109,18 +119,23 @@ export default function InvoiceDetail() {
       )}
       <View style={layout.wrap}>
         {i.status === 'Draft' && (
-          <Button label="Mark as sent" icon="invoice" onPress={() => status('Sent')} />
+          <Button disabled={busy} label="Mark as sent" icon="invoice" onPress={() => status('Sent')} />
         )}
         {i.status !== 'Paid' && (
-          <Button label="Mark as paid" icon="check" onPress={() => status('Paid')} />
+          <Button disabled={busy} label="Mark as paid" icon="check" onPress={() => status('Paid')} />
         )}
         <Button
+          disabled={busy}
           label="Edit invoice"
           icon="edit"
           secondary
           onPress={() => edit('invoice', { id })}
         />
+        <Button disabled={busy} danger label="Delete invoice" onPress={() => setConfirm(true)} />
       </View>
+      {!!failure && <T accessibilityRole="alert">{failure}</T>}
+      {confirm && <Confirm title="Delete invoice?" body="This removes the invoice and its line items."
+        close={() => setConfirm(false)} onConfirm={() => save(i, 'delete')} />}
     </Screen>
   );
 }

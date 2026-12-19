@@ -1,3 +1,4 @@
+import { InvoiceStatus } from '@/components/InvoiceStatus';
 import { ProjectStatus } from '@/components/ProjectStatus';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -28,7 +29,7 @@ import { ProgressBar, ProjectArt } from '@/components/records/ProjectCard';
 import { TaskCheck } from '@/components/records/TaskCheck';
 export default function ProjectDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
-    { records, mutateProject, projectsLoading, projectsError } = useWorkspace(),
+    { records, invoicesLoading, invoicesError, mutateProject, projectsLoading, projectsError } = useWorkspace(),
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState(''),
     [menu, setMenu] = useState<'actions' | 'status' | 'delete' | null>(null);
@@ -122,7 +123,7 @@ export default function ProjectDetail() {
           action={p.clientId ? 'Create invoice' : undefined}
           onPress={() => edit('invoice', { clientId: p.clientId, projectId: id })}
         />
-        {invoices.length ? (
+        {invoicesLoading || invoicesError ? <InvoiceStatus /> : invoices.length ? (
           invoices.map((i) => (
             <Row key={i.id} icon="invoice" title={i.number} onPress={() => openInvoice(i.id)} />
           ))

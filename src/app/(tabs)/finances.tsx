@@ -1,9 +1,10 @@
+import { ExpenseStatus, InvoiceStatus } from '@/components/InvoiceStatus';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useWorkspace } from '@/services/workspace';
 import {
   amount,
-  clientName,
+  invoiceClientName,
   invoiceStatus,
   iso,
   money,
@@ -30,9 +31,10 @@ import { RevenueChart } from '@/components/dashboard/RevenueChart';
 import { MetricCard } from '@/components/dashboard/MetricCard';
 import { InvoiceCard, ExpenseCard } from '@/components/records/FinanceRows';
 export default function Finances() {
-  const { records, profile, state } = useWorkspace(),
+  const { records, retryExpenseImport, retryInvoiceImport, expensesLoading, expensesError, invoicesLoading, invoicesError, profile, state } = useWorkspace(),
     [tab, setTab] = useState('Overview'),
     [period, setPeriod] = useState<Period>('6 months');
+  const [fromOverdueInsight, setFromOverdueInsight] = useState(false);
   const [q, setQ] = useState(''),
     [filter, setFilter] = useState('All');
   const currency = profile.currency,
@@ -41,6 +43,7 @@ export default function Finances() {
   const changeTab = (v: string) => {
     setTab(v);
     setFilter('All');
+    setFromOverdueInsight(false);
     setQ('');
   };
   const header = (
@@ -51,18 +54,47 @@ export default function Finances() {
         subtitle="Income, invoices and business spending."
       />
       <Choices options={['Overview', 'Invoices', 'Expenses']} value={tab} onChange={changeTab} />
+      {state.mode === 'personal' && tab !== 'Invoices' && !expensesLoading && !!state.expenseReview?.length && (
+        <Card>
+          <T>Device expenses excluded from totals pending review</T>
+          {state.expenseReview.map(({ expense, reason }, index) => (
+            <T key={index}>{expense.date} · {expense.name} · {expense.currency} {expense.amount} · {reason}</T>
+          ))}
+          {state.expenseReview.some(r => r.unresolvedProject) && (
+            <Button secondary label="Retry expense import" onPress={retryExpenseImport} />
+          )}
+        </Card>
+      )}
+      {state.mode === 'personal' && !invoicesLoading && !!state.invoiceReview?.length && tab !== 'Expenses' && (
+        <Card>
+          <T variant="heading">Local invoices awaiting review</T>
+          <T muted>These copies are saved on this device and excluded from totals.</T>
+          {state.invoiceReview.map(({ invoice, reason }, index) => (
+            <Row key={index} title={invoice.number} sub={reason} />
+          ))}
+          <Button secondary label="Retry invoice import" onPress={retryInvoiceImport} />
+        </Card>
+      )}
     </>
   );
   const clear = () => {
     setQ('');
     setFilter('All');
+    setFromOverdueInsight(false);
   };
+  const hasExpenses = !expensesLoading && !expensesError;
+  const hasInvoices = !invoicesLoading && !invoicesError;
+  if (tab === 'Expenses' && !hasExpenses)
+    return <Screen>{header}<ExpenseStatus /></Screen>;
+  if (tab === 'Invoices' && !hasInvoices)
+    return <Screen>{header}<InvoiceStatus /></Screen>;
   if (tab === 'Invoices') {
     const visible = invoices
       .filter(
         (i) =>
+          (!fromOverdueInsight || i.currency === currency) &&
           (filter === 'All' || invoiceStatus(i) === filter) &&
-          (i.number + ' ' + clientName(records, i.clientId))
+          (i.number + ' ' + invoiceClientName(records, i))
             .toLowerCase()
             .includes(q.trim().toLowerCase()),
       )
@@ -79,8 +111,12 @@ export default function Finances() {
             <Choices
               options={['All', 'Draft', 'Sent', 'Paid', 'Overdue']}
               value={filter}
-              onChange={setFilter}
+              onChange={value => {
+                setFromOverdueInsight(false);
+                setFilter(value);
+              }}
             />
+            {fromOverdueInsight && <T muted>Showing overdue invoices in {currency}.</T>}
           </>
         }
         render={(i) => <InvoiceCard invoice={i} />}
@@ -146,30 +182,31 @@ export default function Finances() {
   return (
     <Screen>
       {header}
-      <RevenueChart period={period} setPeriod={setPeriod} expenses />
+      {hasInvoices ? <RevenueChart period={period} setPeriod={setPeriod} expenses={hasExpenses} /> : <InvoiceStatus />}
+      {!hasExpenses && <ExpenseStatus />}
       <View style={[layout.wrap, { alignItems: 'stretch' }]}>
         <MetricCard
           icon="finance"
           label="Net earnings"
-          value={money(income - cost, currency)}
-          note={period}
+          value={hasInvoices && hasExpenses ? money(income - cost, currency) : '—'}
+          note={hasInvoices && hasExpenses ? period : 'Unavailable'}
         />
         <MetricCard
           icon="invoice"
           tone="amber"
           label="Outstanding invoices"
-          value={money(
+          value={hasInvoices ? money(
             unpaid.reduce((n, i) => n + amount(i), 0),
             currency,
-          )}
-          note={unpaid.length + ' awaiting payment'}
+          ) : '—'}
+          note={hasInvoices ? unpaid.length + ' awaiting payment' : 'Unavailable'}
         />
         <MetricCard
           icon="expense"
           tone="blue"
           label="Monthly expenses"
-          value={money(month, currency)}
-          note="This calendar month"
+          value={hasExpenses ? money(month, currency) : '—'}
+          note={hasExpenses ? 'This calendar month' : 'Unavailable'}
         />
       </View>
       <Card>
@@ -177,16 +214,17 @@ export default function Finances() {
         <T muted variant="small">
           Figures shown in {currency}. Other currencies stay in their original records.
         </T>
-        <Row
+        {hasInvoices && <Row
           icon="time"
           title={late.length + ' overdue invoices'}
           sub="Outstanding in your selected currency"
           onPress={() => {
             changeTab('Invoices');
             setFilter('Overdue');
+            setFromOverdueInsight(true);
           }}
-        />
-        {largest.value > 0 && (
+        />}
+        {hasExpenses && largest.value > 0 && (
           <Row
             icon="expense"
             title={largest.category + ' is your largest expense category'}
@@ -195,8 +233,8 @@ export default function Finances() {
         )}
       </Card>
       <View style={layout.wrap}>
-        <Button label="Create invoice" icon="invoice" onPress={() => edit('invoice')} />
-        <Button label="Add expense" secondary icon="expense" onPress={() => edit('expense')} />
+        {hasInvoices && <Button label="Create invoice" icon="invoice" onPress={() => edit('invoice')} />}
+        {hasExpenses && <Button label="Add expense" secondary icon="expense" onPress={() => edit('expense')} />}
       </View>
     </Screen>
   );

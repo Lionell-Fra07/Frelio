@@ -1,9 +1,12 @@
+import { ExpenseConflict, loadExpenses, writeExpense } from './expenses';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { Activity, Client, Profile, Project, Records, Workspace } from '@/types/workspace';
+import { currencies } from '@/types/workspace';
+import type { Activity, Client, Expense, Invoice, Profile, Project, Records, Workspace } from '@/types/workspace';
 import { supabase } from '@/config/supabase';
 import { loadClients, LocalClientConflict, replaceClients, writeClient } from './clients';
-import { loadProjects, ProjectConflict, replaceProjects, writeProject, type ProjectAction } from './projects';
+import { prepareChildren, loadProjects, ProjectConflict, replaceProjects, writeProject, type ProjectAction } from './projects';
+import { InvoiceConflict, loadInvoices, writeInvoice } from './invoices';
 import { id } from './ledger';
 import { blankProfile, initialWorkspace } from './workspace-defaults';
 import { useAuth } from './auth';
@@ -17,6 +20,14 @@ type Context = {
   ready: boolean;
   loadError: boolean;
   saveError: boolean;
+  expensesLoading: boolean;
+  expensesError: string;
+  retryExpenseImport: () => void;
+  mutateExpense: (expense: Expense, action: 'create' | 'edit' | 'delete') => Promise<string | null>;
+  invoicesLoading: boolean;
+  invoicesError: string;
+  retryInvoiceImport: () => void;
+  mutateInvoice: (invoice: Invoice, action: 'create' | 'edit' | 'delete') => Promise<string | null>;
   projectsLoading: boolean;
   projectsError: string;
   conflictId?: string;
@@ -28,7 +39,7 @@ type Context = {
   mutateClient: (client: Client, action: 'create' | 'edit' | 'delete') => Promise<string | null>;
   update: (edit: Edit) => void;
   change: (edit: (current: Records) => Records, kind: Activity['kind'], title: string) => void;
-  saveProfile: (profile: Profile) => void;
+  saveProfile: (profile: Profile, invoicing?: boolean) => Promise<string | null>;
   notice: string;
   notify: (value: string) => void;
   retry: () => void;
@@ -68,6 +79,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const projectsLoading = state.mode === 'personal' && !clientsError &&
     (clientsLoading || projectSync?.owner !== userId || projectSync?.attempt !== clientAttempt);
   const projectsError = state.mode === 'personal' && !projectsLoading ? clientsError || projectSync?.error || '' : '';
+  const reviewRequest = useRef<string | null>(null);
+  const [invoiceSync, setInvoiceSync] = useState<{ owner: string; attempt: number; error: string }>();
+  const invoicesLoading = state.mode === 'personal' && !projectsError &&
+    (projectsLoading || invoiceSync?.owner !== userId || invoiceSync?.attempt !== clientAttempt);
+  const invoicesError = state.mode === 'personal' && !invoicesLoading ? projectsError || invoiceSync?.error || '' : '';
+  const expenseReviewRequest = useRef<string | null>(null);
+  const [expenseSync, setExpenseSync] = useState<{ owner: string; attempt: number; error: string }>();
+  const expensesLoading = state.mode === 'personal' && !projectsError &&
+    (projectsLoading || expenseSync?.owner !== userId || expenseSync?.attempt !== clientAttempt);
+  const expensesError = state.mode === 'personal' && !expensesLoading ? projectsError || expenseSync?.error || '' : '';
   const scope = useRef({ active: false, saving: false });
   useLayoutEffect(() => {
     const request = { active: true, saving: false };
@@ -109,6 +130,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         update(initialWorkspace());
         setSync(undefined);
         setProjectSync(undefined);
+        setInvoiceSync(undefined);
+        setExpenseSync(undefined);
         setOwner(null);
       });
       return () => {
@@ -120,6 +143,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (!active) return;
         let next = hydrateWorkspace(initialWorkspace(), user);
+        // Existing installations may have a device-only currency. Keep it until
+        // the user explicitly saves invoicing settings.
+        next.useProfileCurrency = true;
         if (raw) {
           const saved = JSON.parse(raw) as Workspace;
           if (
@@ -149,6 +175,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         update(next);
         setSync(undefined);
         setProjectSync(undefined);
+        setInvoiceSync(undefined);
+        setExpenseSync(undefined);
         setOwner(userId);
         setLoadError(false);
       })
@@ -167,13 +195,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const cache = cachedWorkspace();
     async function load() {
       if (!supabase || !userId) throw Error('Client workspace unavailable');
-      const { clients, workspace } = await loadClients(supabase, userId, cache);
+      const { clients, workspace, currency } = await loadClients(supabase, userId, cache);
       if (!active) return;
       update(s => {
         const personal = replaceClients(s.personal, clients);
         // Prior to import, missing clients are conflicts, not confirmed deletions.
+        if (!s.invoiceWorkspaceId) personal.invoices = s.personal.invoices;
         if (!s.projectWorkspaceId) personal.projects = s.personal.projects;
-        return { ...s, clientWorkspaceId: workspace, personal };
+        const selected = s.useProfileCurrency && currencies.find(code => code === currency);
+        const profile = selected ? { ...s.profile, currency: selected } : s.profile;
+        return { ...s, clientWorkspaceId: workspace, personal, profile };
       });
       setSync({ owner: userId, attempt: clientAttempt, error: '' });
     }
@@ -194,13 +225,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const workspace = cache.clientWorkspaceId;
     async function load() {
       if (!supabase || !userId || !workspace) throw Error('Project workspace unavailable');
-      const projects = await loadProjects(supabase, workspace, cache);
+      const projects = await loadProjects(supabase, workspace, cache, () => active);
       if (!active) return;
       // Persist the import marker BEFORE allowing deletes. Missing rows on later
       // launches are deletions and must never trigger another legacy upload.
       await checkpoint(userId, s => ({
-        ...s, projectWorkspaceId: workspace, pendingProject: undefined,
-        personal: replaceProjects(s.personal, projects),
+        ...s, projectWorkspaceId: workspace, childWorkspaceId: workspace, pendingProject: undefined,
+        // Never erase an unresolved legacy invoice or expense reference during project hydration.
+        personal: { ...replaceProjects(s.personal, projects), invoices: s.personal.invoices, expenses: s.personal.expenses },
       }), () => active);
       if (active) setProjectSync({ owner: userId, attempt: clientAttempt, error: '' });
     }
@@ -212,6 +244,58 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
     return () => { active = false; };
   }, [personalMode, clientAttempt, ready, userId, current, clientsError, projectsLoading]);
+  useEffect(() => {
+    if (!personalMode || !ready || !userId || projectsLoading || projectsError || !invoicesLoading) return;
+    const cache = cachedWorkspace();
+    const workspace = cache.projectWorkspaceId;
+    let active = true;
+    async function load() {
+      if (!supabase || !userId || !workspace) throw Error('Invoice workspace unavailable');
+      const { invoices, review } = await loadInvoices(supabase, workspace, cache, () => active,
+        reviewRequest.current === userId);
+      if (!active) return;
+      await checkpoint(userId, s => ({
+        ...s, invoiceWorkspaceId: workspace, invoiceReview: review, personal: { ...s.personal, invoices },
+      }), () => active);
+      if (active) {
+        reviewRequest.current = null;
+        setInvoiceSync({ owner: userId, attempt: clientAttempt, error: '' });
+      }
+    }
+    void load().catch(error => {
+      if (!active) return;
+      setInvoiceSync({ owner: userId, attempt: clientAttempt, error: error instanceof InvoiceConflict
+        ? error.message + ' The device copy was retained.'
+        : 'Could not sync invoices. Check your connection and device storage, then retry.' });
+    });
+    return () => { active = false; };
+  }, [personalMode, ready, userId, clientAttempt, projectsLoading, projectsError, invoicesLoading]);
+  useEffect(() => {
+    if (!personalMode || !ready || !userId || projectsLoading || projectsError || !expensesLoading) return;
+    const cache = cachedWorkspace();
+    const workspace = cache.projectWorkspaceId;
+    let active = true;
+    async function load() {
+      if (!supabase || !userId || !workspace) throw Error('Expense workspace unavailable');
+      const { expenses, review } = await loadExpenses(supabase, workspace, cache, () => active,
+        expenseReviewRequest.current === userId);
+      if (!active) return;
+      await checkpoint(userId, s => ({
+        ...s, expenseWorkspaceId: workspace, expenseReview: review, personal: { ...s.personal, expenses },
+      }), () => active);
+      if (active) {
+        expenseReviewRequest.current = null;
+        setExpenseSync({ owner: userId, attempt: clientAttempt, error: '' });
+      }
+    }
+    void load().catch(error => {
+      if (!active) return;
+      setExpenseSync({ owner: userId, attempt: clientAttempt, error: error instanceof ExpenseConflict
+        ? error.message + ' The device copy was retained.'
+        : 'Could not sync expenses. Check your connection and device storage, then retry.' });
+    });
+    return () => { active = false; };
+  }, [personalMode, ready, userId, clientAttempt, projectsLoading, projectsError, expensesLoading]);
   useEffect(() => {
     if (!ready || !userId) return;
     let latest = true;
@@ -245,8 +329,76 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
     notify(title);
   };
+  const mutateExpense: Context['mutateExpense'] = async (expense, action) => {
+    const request = scope.current;
+    const mode = state.mode;
+    if (!ready || !userId || expensesLoading || expensesError || request.saving || !request.active)
+      return 'Please wait and retry.';
+    request.saving = true;
+    try {
+      if (mode === 'personal') {
+        if (!supabase || !state.expenseWorkspaceId) return 'Reload your workspace and retry.';
+        await writeExpense(supabase, state.expenseWorkspaceId, state.personal, expense, action, () => request.active);
+      }
+      if (!request.active) return 'The workspace changed.';
+      const title = action === 'delete' ? 'Expense deleted' : action === 'edit' ? 'Expense updated' : 'Expense added';
+      const activity: Activity = { id: id(), at: Date.now(), kind: 'expense', title };
+      const commit: Edit = s => {
+        const records = s[mode];
+        const expenses = action === 'delete' ? records.expenses.filter(e => e.id !== expense.id)
+          : upsert(records.expenses, expense);
+        return { ...s, [mode]: { ...records, expenses, activity: [activity, ...records.activity].slice(0, 150) } };
+      };
+      if (mode === 'demo') await checkpoint(userId, commit, () => request.active);
+      else update(commit);
+      if (!request.active) return 'The workspace changed.';
+      notify(title);
+      return null;
+    } catch (error) {
+      return error instanceof ExpenseConflict ? error.message : 'Could not verify the expense. Please retry.';
+    } finally {
+      request.saving = false;
+    }
+  };
+  const mutateInvoice: Context['mutateInvoice'] = async (invoice, action) => {
+    const request = scope.current;
+    if (!ready || !userId || invoicesLoading || invoicesError || request.saving) return 'Please wait and retry.';
+    request.saving = true;
+    try {
+      if (state.mode === 'personal') {
+        if (!supabase || !state.invoiceWorkspaceId) return 'Reload your workspace and retry.';
+        await writeInvoice(supabase, state.invoiceWorkspaceId, state.personal, invoice, action, () => request.active);
+      }
+      if (!request.active) return 'The workspace changed.';
+      const before = state[state.mode].invoices.find(v => v.id === invoice.id);
+      const title = action === 'delete' ? 'Invoice deleted' : before?.status === invoice.status ? 'Invoice updated'
+        : invoice.status === 'Draft' ? 'Invoice draft saved' : invoice.number + ' marked as ' + invoice.status.toLowerCase();
+      const mode = state.mode;
+      const activity: Activity = { id: id(), at: Date.now(), kind: 'invoice', title };
+      const commit: Edit = s => {
+        const records = s[mode];
+        const invoices = action === 'delete' ? records.invoices.filter(i => i.id !== invoice.id)
+          : upsert(records.invoices, invoice);
+        return { ...s, [mode]: { ...records, invoices, activity: [activity, ...records.activity].slice(0, 150) } };
+      };
+      // Personal writes have already been verified by the transaction.
+      // The demo partition has only device storage, so wait for its checkpoint.
+      if (mode === 'demo') await checkpoint(userId, commit, () => request.active);
+      else update(commit);
+      if (!request.active) return 'The workspace changed.';
+      notify(title);
+      return null;
+    } catch (error) {
+      if (!request.active) return 'The workspace changed.';
+      if (state.mode === 'demo') return 'Could not save this invoice on the device. Free space and retry.';
+      return error instanceof InvoiceConflict ? error.message : 'Could not verify the invoice. Check your connection and retry.';
+    } finally {
+      request.saving = false;
+    }
+  };
   const mutateClient: Context['mutateClient'] = async (client, action) => {
     const request = scope.current;
+    if (action === 'delete' && invoicesLoading) return 'Wait for invoices to load before deleting this client.';
     if (!ready || !userId || clientsLoading || clientsError || request.saving) return 'Please wait and retry.';
     if (action === 'delete' && projectsLoading) return 'Wait for projects to load before deleting this client.';
     request.saving = true;
@@ -286,6 +438,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const mutateProject: Context['mutateProject'] = async (project, action) => {
     const request = scope.current;
     if (!ready || !userId || projectsLoading || request.saving) return 'Please wait and retry.';
+    if (action === 'delete' && invoicesLoading) return 'Wait for invoices to load before deleting this project.';
+    if (action === 'delete' && (expensesLoading || expensesError)) return 'Sync expenses before deleting this project.';
     const correcting = !!projectsError && projectSync?.conflictId === project.id && action === 'edit';
     if (projectsError && !correcting) return projectsError;
     const mode = state.mode;
@@ -294,23 +448,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     request.saving = true;
     let cloudSaved = false;
     try {
-      const localTask = action === 'task' && state[mode].projects.find(p => p.id === project.id)?.status === project.status;
-      if (mode === 'personal' && !correcting && !localTask) {
+      const before = state[mode].projects.find(p => p.id === project.id);
+      if (mode === 'personal' && !correcting) {
         if (!workspace || !supabase) return 'Reload your workspace and retry.';
-        // Stage device-only fields so a crash after a cloud commit can recover
-        // tasks and milestones by matching the persisted project on next load.
+        // Keep generated milestone identities stable across lost responses.
+        const pending = state.pendingProject;
         if (action !== 'delete') {
+          const retry = pending?.id === project.id && pending.milestoneRows &&
+            JSON.stringify(pending.milestones) === JSON.stringify(project.milestones);
+          project = retry ? { ...project, milestoneRows: pending.milestoneRows } : prepareChildren(before, project);
+        }
+        if (action !== 'delete' && (action !== 'task' || before?.status !== project.status)) {
           await checkpoint(userId, s => ({ ...s, pendingProject: project }), active);
           if (!active()) return 'The workspace changed.';
         }
-        await writeProject(supabase, workspace, state.personal, project, action);
+        await writeProject(supabase, workspace, state.personal, project, action, active);
         cloudSaved = true;
       }
       const title = action === 'delete' ? 'Project deleted' : action === 'create' ? 'Project created'
         : action === 'status' ? 'Project marked ' + project.status.toLowerCase()
-        : action === 'task' ? 'Task saved' : 'Project updated';
+        : action === 'task' ? (before && before.tasks.length > project.tasks.length ? 'Task deleted' : 'Task saved') : 'Project updated';
       const activity: Activity = { id: id(), at: Date.now(), kind: action === 'task' ? 'task' : 'project', title };
-      await checkpoint(userId, s => {
+      const commit: Edit = s => {
         const records = s[mode];
         const projects = action === 'delete' ? records.projects.filter(p => p.id !== project.id)
           : upsert(records.projects, project);
@@ -318,12 +477,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ...s, pendingProject: mode === 'personal' ? undefined : s.pendingProject,
           [mode]: { ...replaceProjects(records, projects), activity: [activity, ...records.activity].slice(0, 150) },
         };
-      }, active);
+      };
+      // A confirmed task write is authoritative even when the device cache
+      // is full. Publish it and use the provider's storage retry banner.
+      if (action === 'task' && cloudSaved && active()) update(commit);
+      else await checkpoint(userId, commit, active);
       if (!active()) return 'The workspace changed.';
       if (correcting) retryClients(n => n + 1);
       notify(correcting ? 'Device copy updated. Retrying import.' : title);
       return null;
     } catch (error) {
+      if (!active()) return 'The workspace changed.';
       if (error instanceof ProjectConflict) return error.message;
       if (cloudSaved) return 'Cloud saved, but local changes are pending. Free device storage and retry.';
       return 'Could not save the project. Check your connection and device storage, then retry.';
@@ -331,14 +495,52 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       request.saving = false;
     }
   };
-  const saveProfile = (value: Profile) =>
-    update((s) => ({ ...s, [s.mode === 'demo' ? 'demoProfile' : 'profile']: value }));
+  const saveProfile: Context['saveProfile'] = async (value, invoicing = false) => {
+    const request = scope.current;
+    if (!ready || !userId || !request.active || request.saving) return 'Please wait and retry.';
+    const personal = state.mode === 'personal';
+    const syncCurrency = personal && (invoicing || value.currency !== state.profile.currency);
+    if (syncCurrency) {
+      if (!supabase || !state.clientWorkspaceId || clientsLoading || clientsError)
+        return 'Load your workspace before saving currency settings.';
+      request.saving = true;
+      try {
+        const { data, error } = await supabase.from('profiles').update({ currency: value.currency })
+          .eq('id', userId).eq('workspace_id', state.clientWorkspaceId).select('currency').single();
+        if (error || data.currency !== value.currency) throw Error();
+      } catch {
+        return 'Could not save the currency. Check your connection and retry.';
+      } finally {
+        request.saving = false;
+      }
+    }
+    if (!request.active) return 'The workspace changed.';
+    update(s => personal ? { ...s, profile: value, useProfileCurrency: syncCurrency || s.useProfileCurrency }
+      : { ...s, demoProfile: value });
+    return null;
+  };
   const visible = ready ? state : initialWorkspace();
   return (
     <Store.Provider
       value={{
         state: visible,
         records: visible[visible.mode],
+        invoicesLoading,
+        invoicesError,
+        retryInvoiceImport: () => {
+          if (scope.current.saving) return;
+          reviewRequest.current = userId;
+          retryClients(n => n + 1);
+        },
+        mutateInvoice,
+        expensesLoading,
+        expensesError,
+        mutateExpense,
+        retryExpenseImport: () => {
+          if (scope.current.saving) return;
+          expenseReviewRequest.current = userId;
+          retryClients(n => n + 1);
+        },
         projectsLoading,
         projectsError,
         conflictId: projectSync?.conflictId,

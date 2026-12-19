@@ -1,3 +1,4 @@
+import { InvoiceStatus } from '@/components/InvoiceStatus';
 import { ProjectStatus } from '@/components/ProjectStatus';
 import { ClientStatus } from '@/components/ClientStatus';
 import { useState } from 'react';
@@ -23,7 +24,7 @@ import {
 import { Confirm } from '@/components/ui/fields';
 export default function ClientDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
-    { records, mutateClient, notify, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
+    { records, invoicesLoading, invoicesError, mutateClient, notify, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
     [deleting, setDeleting] = useState(false),
     [failure, setFailure] = useState(''),
     [remove, setRemove] = useState(false);
@@ -63,7 +64,7 @@ export default function ClientDetail() {
       </Card>
       <Card>
         <Section title="Billing summary" />
-        {billed.length ? (
+        {invoicesLoading || invoicesError ? <InvoiceStatus /> : billed.length ? (
           Array.from(new Set(billed.map((i) => i.currency))).map((cur) => (
             <View key={cur}>
               <Row
@@ -122,7 +123,7 @@ export default function ClientDetail() {
           action="Create invoice"
           onPress={() => edit('invoice', { clientId: id })}
         />
-        {invoices.length ? (
+        {invoicesLoading || invoicesError ? <InvoiceStatus /> : invoices.length ? (
           invoices.map((v) => (
             <Row
               key={v.id}

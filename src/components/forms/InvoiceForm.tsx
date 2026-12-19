@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { uuid } from 'expo';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
   Button,
@@ -12,12 +13,12 @@ import {
   layout,
 } from '@/components/ui/primitives';
 import { DateField, Field, Select, optionsOf } from '@/components/ui/fields';
-import { useWorkspace, upsert } from '@/services/workspace';
-import { id, iso, offsetDate, validDate, totals, money } from '@/services/ledger';
+import { useWorkspace } from '@/services/workspace';
+import { iso, offsetDate, validDate, totals, money } from '@/services/ledger';
 import { edit } from '@/services/navigation';
 import { currencies, type Invoice } from '@/types/workspace';
 import { FormLayout, decimal, useDraft } from './FormLayout';
-const newLine = () => ({ id: id(), name: '', quantity: '1', rate: '' });
+const newLine = () => ({ id: uuid.v4(), name: '', quantity: '1', rate: '' });
 export function InvoiceForm({
   invoice,
   clientId,
@@ -27,7 +28,11 @@ export function InvoiceForm({
   clientId?: string;
   projectId?: string;
 }) {
-  const { records, profile, change } = useWorkspace();
+  const { records, profile, mutateInvoice } = useWorkspace();
+  const [invoiceId] = useState(() => invoice?.id ?? uuid.v4());
+  const submitting = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
   const next =
     1 + Math.max(1000, ...records.invoices.map((i) => Number(i.number.match(/(\d+)$/)?.[1] ?? 0)));
   const {
@@ -66,15 +71,17 @@ export function InvoiceForm({
   );
   const updateLine = (key: string, field: 'name' | 'quantity' | 'rate', value: string) =>
     setLines((list) => list.map((l) => (l.id === key ? { ...l, [field]: value } : l)));
-  function save(status: Invoice['status']) {
+  async function save(status: Invoice['status']) {
+    if (submitting.current) return;
+    setFailure('');
     const e: Record<string, string> = {};
     if (
-      !d.number.trim() ||
+      !d.number.trim() || d.number.trim().length > 80 ||
       records.invoices.some(
         (i) => i.id !== invoice?.id && i.number.toLowerCase() === d.number.trim().toLowerCase(),
       )
     )
-      e.number = 'Enter a unique invoice number.';
+      e.number = 'Enter a unique invoice number up to 80 characters.';
     if (
       !records.clients.some((c) => c.id === d.clientId) &&
       !(invoice?.billingClient && invoice.clientId === d.clientId)
@@ -87,7 +94,7 @@ export function InvoiceForm({
       e.discount = 'Enter a percentage from 0 to 100.';
     if (!Number.isFinite(tax) || tax > 100) e.tax = 'Enter a percentage from 0 to 100.';
     items.forEach((i) => {
-      if (!i.name) e[i.id + 'name'] = 'Describe the item.';
+      if (!i.name || i.name.length > 300) e[i.id + 'name'] = 'Describe the item in up to 300 characters.';
       if (!(i.quantity > 0))
         e[i.id + 'quantity'] = 'Enter a quantity above zero (up to 3 decimals).';
       if (!Number.isFinite(i.rate))
@@ -100,38 +107,43 @@ export function InvoiceForm({
     const item: Invoice = {
       ...d,
       number: d.number.trim(),
-      id: invoice?.id ?? id(),
+      id: invoiceId,
       items,
       discount,
       tax,
       status,
       paidOn: invoice?.paidOn ?? '',
-      billingClient: records.clients.find((c) => c.id === d.clientId) ?? invoice?.billingClient,
+      billingClient: invoice?.billingClient && invoice.clientId === d.clientId
+        ? invoice.billingClient : records.clients.find(c => c.id === d.clientId),
     };
-    change(
-      (r) => ({ ...r, invoices: upsert(r.invoices, item) }),
-      'invoice',
-      invoice
-        ? 'Invoice updated'
-        : status === 'Draft'
-          ? 'Invoice draft saved'
-          : 'Invoice marked as sent',
-    );
+    submitting.current = true;
+    setSaving(true);
+    const error = await mutateInvoice(item, invoice ? 'edit' : 'create');
+    submitting.current = false;
+    setSaving(false);
+    if (error) return setFailure(error);
     back('/finances');
   }
   const clients = [...records.clients];
-  if (invoice?.billingClient && !clients.some((c) => c.id === invoice.billingClient?.id))
-    clients.push(invoice.billingClient);
+  if (invoice?.billingClient) {
+    const index = clients.findIndex(c => c.id === invoice.clientId);
+    const snapshot = { ...invoice.billingClient, id: invoice.clientId };
+    if (index < 0) clients.push(snapshot);
+    else clients[index] = snapshot;
+  }
   return (
     <FormLayout
       title={invoice ? 'Edit invoice' : 'Create invoice'}
+      workspaceLabel="My workspace"
+      saving={saving}
       save={() => save(invoice?.status ?? 'Draft')}
       label={invoice ? 'Save changes' : 'Save draft'}
       error={Object.values(errors).some(Boolean)}
-      extra={
-        !invoice &&
-        clients.length > 0 && <Button secondary label="Save as sent" onPress={() => save('Sent')} />
-      }
+      extra={<>
+        {!!failure && <T accessibilityRole="alert">{failure}</T>}
+        {!invoice && clients.length > 0 &&
+          <Button secondary disabled={saving} label="Save as sent" onPress={() => save('Sent')} />}
+      </>}
     >
       {!clients.length && (
         <Empty
@@ -163,7 +175,7 @@ export function InvoiceForm({
         value={d.projectId}
         options={[
           { id: '', name: 'No project' },
-          ...records.projects.filter((p) => p.clientId === d.clientId),
+          ...records.projects.filter((p) => p.clientId === d.clientId || p.id === d.projectId),
         ]}
         onChange={(v) => field('projectId', v)}
       />

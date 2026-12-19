@@ -57,10 +57,14 @@ export const progress = (p: Project) =>
     : p.tasks.length
       ? Math.round((100 * p.tasks.filter((t) => t.done).length) / p.tasks.length)
       : 0;
+export function invoiceClientName(r: Records, i: Invoice) {
+  const client = i.billingClient ?? r.clients.find(c => c.id === i.clientId);
+  return client?.company || client?.name || 'Archived client';
+}
 export function clientName(r: Records, key: string) {
   const client =
     r.clients.find((c) => c.id === key) ??
-    r.invoices.find((i) => i.clientId === key && i.billingClient)?.billingClient;
+    (key ? r.invoices.find((i) => i.clientId === key && i.billingClient)?.billingClient : undefined);
   return client?.company || client?.name || 'Independent project';
 }
 export const periods = ['This month', '3 months', '6 months', 'This year'] as const;

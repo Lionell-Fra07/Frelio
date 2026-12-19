@@ -42,6 +42,8 @@ export type Project = {
   notes: string;
   tasks: Task[];
   milestones: string[];
+  // Ordered identities for the line-based editor. Dates and completion stay on the same rows.
+  milestoneRows?: { id: string; name: string; position: number }[];
 };
 export type Item = { id: string; name: string; quantity: number; rate: number };
 export type Invoice = {
@@ -106,6 +108,12 @@ export type Workspace = {
   version: 1;
   clientWorkspaceId?: string;
   projectWorkspaceId?: string;
+  childWorkspaceId?: string;
+  useProfileCurrency?: boolean;
+  expenseWorkspaceId?: string;
+  expenseReview?: { expense: Expense; reason: string; unresolvedProject?: boolean }[];
+  invoiceWorkspaceId?: string;
+  invoiceReview?: { invoice: Invoice; reason: string }[];
   pendingProject?: Project;
   mode: 'demo' | 'personal';
   onboarded: boolean;

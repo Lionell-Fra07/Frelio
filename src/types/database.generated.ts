@@ -105,6 +105,12 @@ isOneToOne: false
       foreignKeyName: "invoice_items_invoice_id_fkey"
       columns: ["invoice_id"]
 isOneToOne: false
+      referencedRelation: "invoice_documents"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_items_invoice_id_fkey"
+      columns: ["invoice_id"]
+isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["id"]
     }
@@ -264,10 +270,32 @@ isOneToOne: true
                 }
           }
           Views: {
-            [_ in never]: never
+            "invoice_documents": {
+                  Row: {
+                    "document": Json | null,"id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "document"?: never,"id"?: string | null,"workspace_id"?: string | null
+                         }
+                        Update: {
+                           "document"?: never,"id"?: string | null,"workspace_id"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "invoices_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
-            [_ in never]: never
+            "save_personal_invoice":
+{ Args: { "p_document": Json,"p_previous": Json }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never
@@ -394,4 +422,3 @@ export const Constants = {
           }
         }
 } as const
-

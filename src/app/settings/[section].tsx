@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Switch } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
@@ -65,6 +66,8 @@ const pages: Record<string, string> = {
 export default function Settings() {
   const { section } = useLocalSearchParams<{ section: string }>(),
     { profile, saveProfile, state, update, notify } = useWorkspace();
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
   const { draft: d, field, errors, setErrors } = useDraft<Profile>(profile);
   if (!pages[section]) return <Missing title="Page unavailable" />;
   if (copy[section])
@@ -114,7 +117,7 @@ export default function Settings() {
         </Card>
       </Screen>
     );
-  const save = () => {
+  const save = async () => {
     const e: Record<string, string> = {};
     if (section === 'profile' && !emailOK(d.email)) e.email = 'Enter a valid email address.';
     if (section === 'business' && !emailOK(d.businessEmail))
@@ -123,12 +126,16 @@ export default function Settings() {
       e.prefix = 'Use 1–12 letters, digits or hyphens.';
     setErrors(e);
     if (Object.keys(e).length) return;
-    saveProfile(d);
+    setSaving(true);
+    const message = await saveProfile(d, section === 'invoicing');
+    setSaving(false);
+    if (message) return setFailure(message);
     notify('Settings saved');
     back('/more');
   };
   return (
-    <FormLayout title={pages[section]} save={save} error={Object.values(errors).some(Boolean)}>
+    <FormLayout title={pages[section]} save={save} saving={saving} error={Object.values(errors).some(Boolean)}>
+      {!!failure && <T accessibilityRole="alert">{failure}</T>}
       {section === 'profile' ? (
         <>
           <Field label="Full name" value={d.name} onChangeText={(v) => field('name', v)} />

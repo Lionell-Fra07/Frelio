@@ -1,3 +1,4 @@
+import { ExpenseStatus, InvoiceStatus } from '@/components/InvoiceStatus';
 import { ProjectStatus } from '@/components/ProjectStatus';
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
@@ -28,7 +29,7 @@ import {
 } from '@/components/dashboard/HomeSections';
 import { ProjectCard } from '@/components/records/ProjectCard';
 export default function HomeScreen() {
-  const { records, profile, projectsLoading, projectsError } = useWorkspace(),
+  const { records, expensesLoading, expensesError, invoicesLoading, invoicesError, profile, projectsLoading, projectsError } = useWorkspace(),
     p = usePalette(),
     { width } = useWindowDimensions(),
     wide = width >= 1140;
@@ -96,15 +97,15 @@ export default function HomeScreen() {
       <WorkspaceLabel />
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'stretch' }}>
         <View style={{ flex: wide ? 2 : undefined, minWidth: 0, gap: 18 }}>
-          <RevenueChart period={period} setPeriod={setPeriod} />
+          {invoicesLoading || invoicesError ? <InvoiceStatus /> : <RevenueChart period={period} setPeriod={setPeriod} />}
           <View style={[layout.wrap, { alignItems: 'stretch' }]}>
             <MetricCard
               label="Outstanding"
-              value={money(
+              value={invoicesLoading || invoicesError ? '—' : money(
                 unpaid.reduce((n, i) => n + amount(i), 0),
                 profile.currency,
               )}
-              note={unpaid.length + ' open invoices'}
+              note={invoicesLoading || invoicesError ? 'Unavailable' : unpaid.length + ' open invoices'}
               icon="invoice"
               tone="amber"
             />
@@ -124,7 +125,7 @@ export default function HomeScreen() {
             {width < 640 && (
               <MetricCard
                 label="Monthly expenses"
-                value={money(
+                value={expensesLoading || expensesError ? '—' : money(
                   series(records, profile.currency, 'This month').reduce(
                     (n, v) => n + v.expense,
                     0,
@@ -136,6 +137,7 @@ export default function HomeScreen() {
               />
             )}
           </View>
+          {(expensesLoading || expensesError) && <ExpenseStatus />}
           {wide && projects}
           {wide && <ActivityList />}
         </View>

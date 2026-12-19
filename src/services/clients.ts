@@ -20,7 +20,7 @@ function fields({ name, company, email, phone, address, notes }: Client) {
 
 export async function loadClients(db: Db, userId: string, cache: Workspace) {
   // profiles_workspace_owner_fk binds (workspace_id, id) to (id, owner_id).
-  const { data: profile, error } = await db.from('profiles').select('workspace_id').eq('id', userId).single();
+  const { data: profile, error } = await db.from('profiles').select('workspace_id,currency').eq('id', userId).single();
   if (error) throw error;
   const workspace = profile.workspace_id;
   if (cache.clientWorkspaceId && cache.clientWorkspaceId !== workspace) throw new LocalClientConflict();
@@ -62,7 +62,7 @@ export async function loadClients(db: Db, userId: string, cache: Workspace) {
     if (data.length < 250) break;
   }
   if (!cache.clientWorkspaceId && aliases.size) throw new LocalClientConflict();
-  return { workspace, clients };
+  return { workspace, clients, currency: profile.currency };
 }
 
 export async function writeClient(db: Db, workspace: string, client: Client, action: 'create' | 'edit' | 'delete') {
@@ -90,8 +90,7 @@ export async function writeClient(db: Db, workspace: string, client: Client, act
   return { ...result.data, id: client.id };
 }
 
-// Mirror SET NULL for projects and preserve the existing local invoice lookup
-// key and billing snapshot, including after a deletion on another device.
+// Mirror SET NULL and keep the billing snapshot for archived clients.
 export function replaceClients(records: Records, clients: Client[]): Records {
   const remaining = new Set(clients.map(c => c.id));
   const removed = new Map(records.clients.filter(c => !remaining.has(c.id)).map(c => [c.id, c]));
@@ -99,7 +98,9 @@ export function replaceClients(records: Records, clients: Client[]): Records {
   return {
     ...records, clients,
     projects: records.projects.map(p => removed.has(p.clientId) ? { ...p, clientId: '' } : p),
-    invoices: records.invoices.map(i => !i.billingClient && removed.has(i.clientId)
-      ? { ...i, billingClient: removed.get(i.clientId) } : i),
+    invoices: records.invoices.map(i => {
+      const archived = removed.get(i.clientId);
+      return archived ? { ...i, clientId: '', billingClient: { ...(i.billingClient ?? archived), id: '' } } : i;
+    }),
   };
 }

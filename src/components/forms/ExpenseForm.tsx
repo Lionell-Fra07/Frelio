@@ -1,12 +1,18 @@
-import { useState } from 'react';
+import { uuid } from 'expo';
+import { useRef, useState } from 'react';
 import { Confirm, DateField, Field, Select, optionsOf } from '@/components/ui/fields';
-import { Button, back } from '@/components/ui/primitives';
-import { useWorkspace, upsert } from '@/services/workspace';
-import { id, iso, validDate } from '@/services/ledger';
+import { Button, T, back } from '@/components/ui/primitives';
+import { useWorkspace } from '@/services/workspace';
+import { iso, validDate } from '@/services/ledger';
 import { categories, currencies, type Expense } from '@/types/workspace';
 import { FormLayout, decimal, useDraft } from './FormLayout';
 export function ExpenseForm({ expense }: { expense?: Expense }) {
-  const { change, profile, records } = useWorkspace(),
+  const { mutateExpense, profile, records } = useWorkspace(),
+    [itemId] = useState(() => expense?.id ?? uuid.v4()),
+    busy = useRef(false),
+    [saving, setSaving] = useState(false),
+    [failure, setFailure] = useState(''),
+    [deleteFailed, setDeleteFailed] = useState(false),
     [remove, setRemove] = useState(false);
   const {
     draft: d,
@@ -21,6 +27,20 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
     date: expense?.date ?? iso(),
     projectId: expense?.projectId ?? '',
   });
+  async function submit(item: Expense, deleting = false) {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setFailure('');
+    setDeleteFailed(false);
+    const message = await mutateExpense(item, deleting ? 'delete' : expense ? 'edit' : 'create');
+    busy.current = false;
+    setSaving(false);
+    if (message) {
+      setDeleteFailed(deleting);
+      setFailure(message);
+    } else back('/finances');
+  }
   function save() {
     const e: Record<string, string> = {};
     if (!d.name.trim()) e.name = 'Enter a description.';
@@ -29,18 +49,13 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
     if (!validDate(d.date)) e.date = 'Select an expense date.';
     setErrors(e);
     if (Object.keys(e).length) return;
-    const item = { ...d, id: expense?.id ?? id(), name: d.name.trim(), amount: decimal(d.amount) };
-    change(
-      (r) => ({ ...r, expenses: upsert(r.expenses, item) }),
-      'expense',
-      expense ? 'Expense updated' : 'Expense added',
-    );
-    back('/finances');
+    return submit({ ...d, id: itemId, name: d.name.trim(), amount: decimal(d.amount) });
   }
   return (
     <FormLayout
       title={expense ? 'Edit expense' : 'Add expense'}
       save={save}
+      saving={saving}
       label={expense ? 'Save changes' : 'Add expense'}
       error={Object.values(errors).some(Boolean)}
       extra={
@@ -49,6 +64,10 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
         )
       }
     >
+      {!!failure && <T accessibilityRole="alert">{failure}</T>}
+      {deleteFailed && expense && (
+        <Button label="Retry deletion" danger onPress={() => submit(expense, true)} />
+      )}
       <Field
         label="Description"
         value={d.name}
@@ -92,12 +111,8 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
           body={'Remove “' + expense.name + '” from your financial records?'}
           close={() => setRemove(false)}
           onConfirm={() => {
-            change(
-              (r) => ({ ...r, expenses: r.expenses.filter((v) => v.id !== expense.id) }),
-              'expense',
-              'Expense deleted',
-            );
-            back('/finances');
+            setRemove(false);
+            return submit(expense, true);
           }}
         />
       )}

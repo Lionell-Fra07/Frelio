@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { DateField, Field, Select, optionsOf } from '@/components/ui/fields';
 import { back, T } from '@/components/ui/primitives';
 import { useWorkspace, upsert } from '@/services/workspace';
-import { id } from '@/services/ledger';
+import { uuid } from 'expo';
+import { validDate } from '@/services/ledger';
 import { priorities, type Project, type Task, type Priority } from '@/types/workspace';
 import { FormLayout, useDraft } from './FormLayout';
 export function TaskForm({ project, task }: { project: Project; task?: Task }) {
@@ -17,12 +18,17 @@ export function TaskForm({ project, task }: { project: Project; task?: Task }) {
     } = useDraft<Task>(
       task ?? { id: '', name: '', notes: '', due: '', done: false, priority: 'Normal' },
     );
+  const [taskId] = useState(() => task?.id ?? uuid.v4());
   async function save() {
+    if (saving) return;
     if (!d.name.trim()) {
       setErrors({ name: 'Enter a task name.' });
       return;
     }
-    const item = { ...d, id: task?.id ?? id(), name: d.name.trim() };
+    if (d.name.trim().length > 200) return setErrors({ name: 'Use 200 characters or fewer.' });
+    if (d.due && !validDate(d.due)) return setFailure('Choose a valid due date.');
+    const item = { ...d, id: taskId, name: d.name.trim() };
+    setFailure('');
     setSaving(true);
     const error = await mutateProject({
       ...project,
@@ -34,7 +40,7 @@ export function TaskForm({ project, task }: { project: Project; task?: Task }) {
     back('/projects');
   }
   return (
-    <FormLayout title={task ? 'Edit task' : 'Add task'} save={save} saving={saving}>
+    <FormLayout title={task ? 'Edit task' : 'Add task'} save={save} saving={saving} workspaceLabel="My workspace">
       {!!failure && <T accessibilityRole="alert">{failure}</T>}
       <Field
         label="Task name"

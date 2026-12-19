@@ -148,7 +148,7 @@ test('loopback Supabase: user-scoped import, screen CRUD, repeat login, RLS and 
   assert.equal(ui.ctx.records.projects[0].clientId, '');
   assert.equal(ui.ctx.records.invoices[0].billingClient.name, 'Studio');
   assert.equal((await query(db.from('projects').select('client_id').eq('name', 'Referencing project').single())).client_id, null);
-  const billed = await query(db.from('invoices').select('client_id,billing_client_name').single());
+  const billed = await query(db.from('invoices').select('client_id,billing_client_name').eq('number', 'TEST-1').single());
   assert.equal(billed.client_id, null);
   assert.equal(billed.billing_client_name, 'Studio');
   assert.equal((await clients.loadClients(db, a.user.id, JSON.parse(storage.get(key)))).clients.length, 1);

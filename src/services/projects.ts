@@ -1,24 +1,15 @@
-import { uuid } from 'expo';
+import { ensureActive, hydrateChildren, projectId, ProjectConflict, writeChildren } from './project-children';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../types/database.generated';
 import { currencies, priorities, statuses, type Client, type Project, type Records, type Workspace } from '../types/workspace';
 import { databaseId } from './clients';
 import { validDate } from './ledger';
 
+export { ProjectConflict, prepareChildren } from './project-children';
+
 type Db = SupabaseClient<Database>;
 type Row = Database['public']['Tables']['projects']['Row'];
 export type ProjectAction = 'create' | 'edit' | 'delete' | 'task' | 'status';
-export class ProjectConflict extends Error {
-  constructor(message: string, readonly localId?: string) {
-    super(message);
-  }
-}
-
-const uuidPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-function projectId(workspace: string, id: string) {
-  return uuidPattern.test(id) ? id.toLowerCase() : uuid.v5('project:' + id, workspace);
-}
-
 function fields(p: Project, clients: Map<string, string>) {
   const client = clients.get(p.clientId);
   if (p.clientId !== '' && !client)
@@ -44,8 +35,9 @@ function clientIds(workspace: string, clients: Client[]) {
   return new Map(clients.map(c => [c.id, databaseId(workspace, c.id)]));
 }
 
-export async function loadProjects(db: Db, workspace: string, cache: Workspace) {
-  if (cache.clientWorkspaceId !== workspace || (cache.projectWorkspaceId && cache.projectWorkspaceId !== workspace))
+export async function loadProjects(db: Db, workspace: string, cache: Workspace, active = () => true) {
+  if ((cache.childWorkspaceId && cache.childWorkspaceId !== workspace) ||
+      cache.clientWorkspaceId !== workspace || (cache.projectWorkspaceId && cache.projectWorkspaceId !== workspace))
     throw new ProjectConflict('Workspace mismatch. Sign back into the original account before retrying.');
   const ids = clientIds(workspace, cache.personal.clients);
   const aliases = new Map([...ids].map(([local, remote]) => [remote, local]));
@@ -74,6 +66,7 @@ export async function loadProjects(db: Db, workspace: string, cache: Workspace) 
     if (error) throw error;
   }
   const projects: Project[] = [];
+  let resume: Project | undefined;
   let cursor: string | undefined;
   for (;;) {
     let query = db.from('projects').select('*').eq('workspace_id', workspace).order('id').limit(250);
@@ -94,7 +87,10 @@ export async function loadProjects(db: Db, workspace: string, cache: Workspace) 
       const pending = cache.pendingProject;
       let previous = local.get(row.id);
       if (pending && projectId(workspace, pending.id) === row.id &&
-          (!pending.clientId || ids.has(pending.clientId)) && matches(row, fields(pending, ids))) previous = pending;
+          (!pending.clientId || ids.has(pending.clientId)) && matches(row, fields(pending, ids))) {
+        previous = pending;
+        if (cache.childWorkspaceId && pending.milestoneRows) resume = pending;
+      }
       projects.push({
         id: previous?.id ?? row.id, name: row.name, clientId, description: row.description,
         start: row.start_date, due: row.due_date ?? '', budget: row.budget,
@@ -108,10 +104,25 @@ export async function loadProjects(db: Db, workspace: string, cache: Workspace) 
   }
   if (issue) throw issue;
   if (imports.size) throw new ProjectConflict('An imported project could not be verified. The device copy was kept. Retry the import.');
-  return projects;
+  // Phase 6 pending edits only carried local children. Phase 7 keeps a
+  // write plan for interrupted multi-row updates, tied to the saved parent.
+  ensureActive(active);
+  if (resume) {
+    const parent = projectId(workspace, resume.id);
+    await writeChildren(db, parent, local.get(parent), resume, active);
+  }
+  return hydrateChildren(db, workspace, cache, projects, active);
 }
 
-export async function writeProject(db: Db, workspace: string, records: Records, project: Project, action: ProjectAction) {
+export async function writeProject(db: Db, workspace: string, records: Records, project: Project, action: ProjectAction, active = () => true) {
+  ensureActive(active);
+  await writeParent(db, workspace, records, project, action, active);
+  ensureActive(active);
+  if (action !== 'delete')
+    await writeChildren(db, projectId(workspace, project.id), records.projects.find(p => p.id === project.id), project, active);
+}
+
+async function writeParent(db: Db, workspace: string, records: Records, project: Project, action: ProjectAction, active: () => boolean) {
   const ids = clientIds(workspace, records.clients);
   const id = projectId(workspace, project.id);
   const values = fields(project, ids);
@@ -126,6 +137,7 @@ export async function writeProject(db: Db, workspace: string, records: Records, 
     // Compare locally, then guard the write with the database timestamp. This
     // keeps free text (especially project notes) out of request URLs.
     const current = await table.select('*').eq('workspace_id', workspace).eq('id', id).maybeSingle();
+    ensureActive(active);
     if (current.error) throw current.error;
     if (action === 'delete' ? !current.data : current.data && matches(current.data, values)) return;
     if (!current.data || !matches(current.data, fields(before, ids)))
