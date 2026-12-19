@@ -1,7 +1,9 @@
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { ClientStatus } from '@/components/ClientStatus';
 import { useWorkspace } from '@/services/workspace';
 import { currencies, type Currency } from '@/types/workspace';
 import { usePalette } from '@/hooks/use-theme';
@@ -16,7 +18,7 @@ const steps = [
   ],
   ['Stay on top of every project.', 'Plan milestones, check off tasks and see what’s due next.'],
   ['Know your numbers.', 'Track invoices, record expenses and follow the income you receive.'],
-  ['Build your workspace.', 'Start with a clean workspace or explore a separate sample business.'],
+  ['Build your workspace.', 'Use your personal workspace or try a separate demo on this device.'],
 ];
 function Preview({ step }: { step: number }) {
   const p = usePalette(),
@@ -31,7 +33,7 @@ function Preview({ step }: { step: number }) {
     <View
       style={{
         backgroundColor: '#132F3D',
-        borderRadius: 22,
+        borderRadius: 25,
         padding: 24,
         overflow: 'hidden',
         minHeight: 218,
@@ -99,23 +101,27 @@ function Preview({ step }: { step: number }) {
   );
 }
 export default function Onboarding() {
-  const { state, update, notify } = useWorkspace(),
-    p = usePalette(),
-    [step, setStep] = useState(0),
-    [name, setName] = useState(state.profile.name),
-    [currency, setCurrency] = useState<Currency>(state.profile.currency),
-    [choice, setChoice] = useState('Personal');
-  const finish = (skip = false) => {
-    update((s) => ({
-      ...s,
-      onboarded: true,
-      mode: skip ? s.mode : choice === 'Personal' ? 'personal' : 'demo',
-      profile:
-        !skip && choice === 'Personal' ? { ...s.profile, name: name.trim(), currency } : s.profile,
-    }));
+  const { state, update, notify, clientsLoading, clientsError, finishIntroduction } = useWorkspace();
+  const p = usePalette();
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
+  const draft = state.introduction ?? { step: 0 };
+  const { step, name = state.profile.name, currency = state.profile.currency,
+    choice = state.mode === 'demo' ? 'Demo' : 'Personal' } = draft;
+  const change = (patch: Partial<typeof draft>) =>
+    !saving && update(s => ({ ...s, introduction: { ...(s.introduction ?? draft), ...patch } }));
+  const finish = async (skip = false) => {
+    if (saving) return;
+    setSaving(true);
+    const mode = skip ? state.mode : choice === 'Personal' ? 'personal' : 'demo';
+    const details = !skip && mode === 'personal' ? { ...state.profile, name: name.trim(), currency } : undefined;
+    const message = await finishIntroduction(mode, details);
+    setSaving(false);
+    if (message) return setFailure(message);
     router.replace('/');
     if (!skip) notify('Workspace ready');
   };
+  if (clientsLoading || clientsError) return <ClientStatus detail />;
   return (
     <Screen detail>
       <View style={layout.between}>
@@ -124,14 +130,16 @@ export default function Onboarding() {
           <T variant="label">Skip</T>
         </Tap>
       </View>
-      <Preview step={step} />
+      <Animated.View key={step} entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}>
+        <Preview step={step} />
+      </Animated.View>
       <View style={layout.row} accessibilityLabel={'Step ' + (step + 1) + ' of 4'}>
         {steps.map((_, i) => (
           <View
             key={i}
             style={{
-              height: 5,
-              width: i === step ? 30 : 9,
+              height: 6,
+              width: i === step ? 34 : 10,
               borderRadius: 3,
               backgroundColor: i <= step ? p.teal : p.border,
             }}
@@ -141,26 +149,29 @@ export default function Onboarding() {
       <Header title={steps[step][0]} subtitle={steps[step][1]} />
       {step === 3 && (
         <>
-          <Choices value={choice} options={['Personal', 'Demo']} onChange={setChoice} />
+          <Choices value={choice} options={['Personal', 'Demo']} onChange={choice => change({ choice })} />
           {choice === 'Personal' && (
             <>
-              <Field label="Your name (optional)" value={name} onChangeText={setName} />
+              <Field label="Your name (optional)" value={name} onChangeText={name => change({ name })} />
               <Select
                 label="Preferred currency"
                 value={currency}
                 options={optionsOf(currencies)}
-                onChange={(v) => setCurrency(v as Currency)}
+                onChange={(v) => change({ currency: v as Currency })}
               />
             </>
           )}
         </>
       )}
+      {!!failure && <T accessibilityRole="alert">{failure}</T>}
       <Button
+        loading={saving}
+        disabled={saving}
         label={step === 3 ? 'Open workspace' : 'Continue'}
         icon="arrow"
-        onPress={() => (step === 3 ? finish() : setStep((v) => v + 1))}
+        onPress={() => (step === 3 ? finish() : change({ step: step + 1 }))}
       />
-      {step > 0 && <Button label="Previous" secondary onPress={() => setStep((v) => v - 1)} />}
+      {step > 0 && <Button label="Previous" secondary onPress={() => change({ step: step - 1 })} />}
     </Screen>
   );
 }

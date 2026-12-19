@@ -19,8 +19,8 @@ export function InvoiceCard({ invoice: i }: { invoice: Invoice }) {
         </View>
         <Badge value={invoiceStatus(i)} />
       </View>
-      <T variant="value">{money(amount(i), i.currency)}</T>
-      <T variant="small" color={p.muted}>
+      <T variant="value" adjustsFontSizeToFit numberOfLines={1}>{money(amount(i), i.currency)}</T>
+      <T variant="small" style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: p.border }} color={invoiceStatus(i) === 'Overdue' ? p.danger : p.muted}>
         Issued {dateLabel(i.issue)} · Due {dateLabel(i.due)}
       </T>
     </Card>
@@ -30,12 +30,12 @@ export function ExpenseCard({ expense: e }: { expense: Expense }) {
   const { records } = useWorkspace(),
     project = records.projects.find((p) => p.id === e.projectId);
   return (
-    <Card>
+    <Card style={{ paddingVertical: 12 }}>
       <Row
         icon="expense"
         title={e.name}
         sub={[e.category, dateLabel(e.date), project?.name].filter(Boolean).join(' · ')}
-        end={<T variant="heading">{money(e.amount, e.currency)}</T>}
+        end={<T variant="heading" style={{ fontVariant: ['tabular-nums'], textAlign: 'right', maxWidth: '46%' }}>{money(e.amount, e.currency)}</T>}
         onPress={() => edit('expense', { id: e.id })}
       />
     </Card>

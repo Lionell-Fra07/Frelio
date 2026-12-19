@@ -1,3 +1,4 @@
+import { dock } from '@/constants/theme';
 import { Tabs } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 import { WorkspaceNav } from '@/components/navigation/WorkspaceNav';
@@ -10,7 +11,7 @@ export default function TabLayout() {
       tabBar={(props) => <WorkspaceNav {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarPosition: width >= 1000 ? 'left' : 'bottom',
+        tabBarPosition: width >= dock.desktop ? 'left' : 'bottom',
         sceneStyle: { backgroundColor: p.bg },
         tabBarHideOnKeyboard: true,
       }}

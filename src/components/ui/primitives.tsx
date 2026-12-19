@@ -1,7 +1,16 @@
 import type { ReactNode } from 'react';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   FlatList,
-  KeyboardAvoidingView,
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -13,19 +22,55 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
 import { usePalette } from '@/hooks/use-theme';
 import { useWorkspace } from '@/services/workspace';
-import { type as typography } from '@/constants/theme';
+import {
+  type as typography,
+  radii,
+  shadows,
+  sizes,
+  Spacing,
+  contentBottom,
+  motion,
+} from '@/constants/theme';
 import { Icon, type IconName } from './Icon';
+
+const Touchable = Animated.createAnimatedComponent(Pressable);
+const appear = FadeIn.duration(motion.quick).reduceMotion(ReduceMotion.System);
+const rise = FadeInDown.duration(motion.normal).reduceMotion(ReduceMotion.System);
+
+export function Skeleton({ label }: { label: string }) {
+  const p = usePalette();
+  return (
+    <Animated.View
+      entering={appear}
+      accessible
+      accessibilityLabel={label}
+      accessibilityLiveRegion="polite"
+      style={{
+        borderRadius: radii.card,
+        backgroundColor: p.surface,
+        padding: Spacing.four,
+        gap: 10,
+      }}
+    >
+      <View style={{ width: '36%', height: 12, borderRadius: 6, backgroundColor: p.inset }} />
+      <View style={{ width: '78%', height: 22, borderRadius: 8, backgroundColor: p.inset }} />
+      <T muted variant="small">
+        {label}
+      </T>
+    </Animated.View>
+  );
+}
 
 export const layout = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  stack: { gap: 12 },
-  section: { gap: 16 },
+  stack: { gap: Spacing.three },
+  section: { gap: Spacing.four },
   flex: { flex: 1, minWidth: 0 },
 });
 export function T({
@@ -66,8 +111,30 @@ export function Tap({
   checked?: boolean;
   disabled?: boolean;
 }) {
+  const down = useSharedValue(false);
+  const feedback = useAnimatedStyle(() => ({
+    opacity: withTiming(disabled ? 0.52 : down.value ? 0.78 : 1, {
+      duration: motion.press,
+      reduceMotion: ReduceMotion.System,
+    }),
+    transform: [
+      {
+        scale: withTiming(down.value && !disabled ? 0.974 : 1, {
+          duration: down.value ? motion.press : motion.quick,
+          reduceMotion: ReduceMotion.System,
+        }),
+      },
+    ],
+  }));
+  const reduced = useReducedMotion();
   return (
-    <Pressable
+    <Touchable
+      onPressIn={() => {
+        down.value = true;
+      }}
+      onPressOut={() => {
+        down.value = false;
+      }}
       accessibilityRole={role}
       accessibilityLabel={label}
       accessibilityState={{ selected, checked, disabled }}
@@ -75,10 +142,17 @@ export function Tap({
       aria-checked={checked}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [style, !disabled && pressed && { opacity: 0.72 }, disabled && { opacity: 0.55 }]}
+      style={[
+        style,
+        feedback,
+        !reduced && {
+          transitionProperty: ['backgroundColor', 'borderColor'],
+          transitionDuration: motion.quick,
+        },
+      ]}
     >
       {children}
-    </Pressable>
+    </Touchable>
   );
 }
 export function Button({
@@ -99,7 +173,7 @@ export function Button({
   loading?: boolean;
 }) {
   const p = usePalette();
-  const color = danger ? p.danger : secondary ? p.ink : '#FFFFFF';
+  const color = danger ? p.danger : secondary ? p.ink : p.onPrimary;
   return (
     <Tap
       label={loading ? 'Please wait' : label}
@@ -109,16 +183,17 @@ export function Button({
         layout.row,
         {
           justifyContent: 'center',
-          backgroundColor: danger ? p.rose : secondary ? p.surface : '#185F54',
-          borderRadius: 12,
+          backgroundColor: danger ? p.rose : secondary ? p.surface : p.primary,
+          borderRadius: radii.field,
           borderWidth: 1,
           borderColor: secondary ? p.border : 'transparent',
-          minHeight: 46,
+          minHeight: sizes.control,
           paddingVertical: 10,
           paddingHorizontal: 16,
         },
       ]}
     >
+      {loading && <ActivityIndicator color={color} size="small" />}
       {icon && !loading && <Icon name={icon} size={17} color={color} />}
       <T color={color} variant="label">
         {loading ? 'Please wait…' : label}
@@ -188,11 +263,13 @@ export function Avatar({ name, size = 42 }: { name: string; size?: number }) {
         width: size,
         borderRadius: size / 2,
         backgroundColor: p.tint,
+        borderColor: p.teal + '30',
+        borderWidth: 1,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <T color={p.teal} variant="heading">
+      <T color={p.teal} variant="heading" style={{ fontSize: Math.round(size * 0.37) }}>
         {initials}
       </T>
     </View>
@@ -214,16 +291,29 @@ export function Card({
     backgroundColor: p.surface,
     borderColor: p.border,
     borderWidth: 1,
-    borderRadius: 18,
-    padding: 18,
-    gap: 12,
+    ...shadows.card,
+    borderRadius: radii.card,
+    padding: Spacing.four,
+    gap: Spacing.three,
   };
+  const reduced = useReducedMotion();
   return onPress ? (
     <Tap label={label} onPress={onPress} style={[base, style]}>
       {children}
     </Tap>
   ) : (
-    <View style={[base, style]}>{children}</View>
+    <Animated.View
+      style={[
+        base,
+        style,
+        !reduced && {
+          transitionProperty: ['backgroundColor', 'borderColor'],
+          transitionDuration: motion.normal,
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 export function Header({
@@ -237,11 +327,12 @@ export function Header({
   action?: ReactNode;
   eyebrow?: string;
 }) {
+  const p = usePalette();
   return (
     <View style={layout.between}>
-      <View style={[layout.flex, { gap: 4 }]}>
+      <View style={[layout.flex, { gap: 5 }]}>
         {eyebrow && (
-          <T variant="micro" muted>
+          <T variant="micro" color={p.teal}>
             {eyebrow.toUpperCase()}
           </T>
         )}
@@ -307,13 +398,14 @@ export function Back({ fallback }: { fallback?: Href }) {
 }
 function useFrame(detail: boolean) {
   const { width } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
   return {
     width: '100%',
     maxWidth: detail ? 800 : 1460,
     alignSelf: 'center',
     paddingHorizontal: width < 380 ? 14 : width < 760 ? 20 : 34,
     paddingTop: width < 760 ? 16 : 28,
-    paddingBottom: 36,
+    paddingBottom: contentBottom(width, bottom, detail),
     gap: 20,
   } as const;
 }
@@ -325,14 +417,15 @@ export function Screen({ children, detail = false }: { children: ReactNode; deta
       style={{ flex: 1, backgroundColor: p.bg }}
       edges={detail ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        keyboardShouldPersistTaps="handled"
+        scrollIndicatorInsets={{ bottom: content.paddingBottom }}
+        contentContainerStyle={content}
       >
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={content}>
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        {children}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -360,6 +453,9 @@ export function ListScreen<TItem extends { id: string }>({
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        scrollIndicatorInsets={{ bottom: frame.paddingBottom }}
         data={data}
         keyExtractor={(v) => v.id}
         contentContainerStyle={{ ...frame, gap: 12 }}
@@ -396,8 +492,15 @@ export function Empty({
   const p = usePalette();
   return (
     <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
-      <Icon name={icon} color={p.teal} size={28} />
-      <T variant="heading">{title}</T>
+      <Animated.View
+        entering={rise}
+        style={{ padding: 15, borderRadius: 20, backgroundColor: p.tint }}
+      >
+        <Icon name={icon} color={p.teal} size={26} />
+      </Animated.View>
+      <T variant="heading" style={{ textAlign: 'center' }}>
+        {title}
+      </T>
       <T muted style={{ textAlign: 'center', maxWidth: 350 }}>
         {body}
       </T>
@@ -422,14 +525,14 @@ export function Badge({ value }: { value: string }) {
           alignSelf: 'flex-start',
           gap: 5,
           backgroundColor: bg,
-          borderRadius: 20,
-          paddingHorizontal: 9,
+          borderRadius: radii.pill,
+          paddingHorizontal: 10,
           paddingVertical: 4,
         },
       ]}
     >
       <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: fg }} />
-      <T variant="small" color={fg}>
+      <T variant="small" color={fg} style={{ fontFamily: 'DMMedium', fontSize: 13 }}>
         {value}
       </T>
     </View>
@@ -457,12 +560,12 @@ export function Choices<V extends string>({
             justifyContent: 'center',
             borderRadius: 12,
             paddingHorizontal: 13,
-            backgroundColor: v === value ? p.ink : p.surface,
-            borderColor: v === value ? p.ink : p.border,
+            backgroundColor: v === value ? p.tint : p.surface,
+            borderColor: v === value ? p.teal : p.border,
             borderWidth: 1,
           }}
         >
-          <T variant="label" color={v === value ? p.bg : p.muted}>
+          <T variant="label" style={{ fontSize: 14 }} color={v === value ? p.teal : p.muted}>
             {v}
           </T>
         </Tap>
@@ -487,8 +590,8 @@ export function Row({
   const children = (
     <>
       {icon && (
-        <View style={{ padding: 10, borderRadius: 12, backgroundColor: p.inset }}>
-          <Icon name={icon} size={18} />
+        <View style={{ padding: 10, borderRadius: 13, backgroundColor: p.inset }}>
+          <Icon name={icon} size={18} color={p.teal} />
         </View>
       )}
       <View style={layout.flex}>

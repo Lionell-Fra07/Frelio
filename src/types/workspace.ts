@@ -110,6 +110,8 @@ export type Workspace = {
   projectWorkspaceId?: string;
   childWorkspaceId?: string;
   useProfileCurrency?: boolean;
+  syncedSections?: string[];
+  introduction?: { step: number; name?: string; currency?: Currency; choice?: string };
   expenseWorkspaceId?: string;
   expenseReview?: { expense: Expense; reason: string; unresolvedProject?: boolean }[];
   invoiceWorkspaceId?: string;

@@ -26,14 +26,14 @@ export function QuickActions() {
               flexGrow: 1,
               flexBasis: '45%',
               backgroundColor: i === 0 ? p.tint : p.inset,
-              borderRadius: 12,
-              minHeight: 82,
+              borderRadius: 16,
+              minHeight: 86,
               padding: 12,
               gap: 9,
               justifyContent: 'center',
             }}
           >
-            <Icon name={v.icon} size={20} color={i === 0 ? p.teal : p.ink} />
+            <Icon name={v.icon} size={22} color={i === 0 ? p.teal : p.ink} />
             <T variant="label">{v.label}</T>
           </Tap>
         ))}
@@ -65,14 +65,14 @@ export function Upcoming({ all = false }: { all?: boolean }) {
           >
             <View
               style={{
-                minWidth: 43,
-                borderRadius: 9,
+                minWidth: 51,
+                borderRadius: 14,
                 alignItems: 'center',
                 paddingVertical: 4,
-                backgroundColor: t.due <= iso() ? p.sand : p.inset,
+                backgroundColor: t.due < iso() ? p.rose : t.due === iso() ? p.sand : p.inset,
               }}
             >
-              <T muted variant="micro" style={{ fontSize: 10 }}>
+              <T color={t.due < iso() ? p.danger : t.due === iso() ? p.amber : p.muted} variant="micro">
                 {d.toLocaleDateString('en', { month: 'short' }).toUpperCase()}
               </T>
               <T variant="heading">{d.getDate()}</T>
@@ -83,7 +83,7 @@ export function Upcoming({ all = false }: { all?: boolean }) {
                 {clientName(records, t.clientId)} · {t.priority}
               </T>
               {t.due <= iso() && (
-                <T variant="small" color={p.amber}>
+                <T variant="small" color={t.due < iso() ? p.danger : p.amber}>
                   {t.due === iso() ? 'Due today' : 'Past due'}
                 </T>
               )}
@@ -131,17 +131,17 @@ export function WorkspaceLabel() {
       >
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.teal }} />
         <T variant="small" color={p.teal}>
-          {state.mode === 'demo' ? 'Demo workspace' : 'Local workspace'}
+          {state.mode === 'demo' ? 'Demo workspace' : 'Personal workspace'}
         </T>
       </View>
       {!state.onboarded && (
         <Tap
-          label="Set up workspace"
+          label={state.introduction ? 'Resume setup' : 'Set up workspace'}
           onPress={() => router.push('/onboarding')}
           style={[layout.row, { minHeight: 44 }]}
         >
           <T variant="label" color={p.teal}>
-            Set up workspace
+            {state.introduction ? 'Resume setup' : 'Set up workspace'}
           </T>
           <Icon name="arrow" size={15} color={p.teal} />
         </Tap>
@@ -150,6 +150,37 @@ export function WorkspaceLabel() {
   );
 }
 export function NoProjects() {
+  const { records } = useWorkspace();
+  if (!records.clients.length && !records.projects.length) return (
+    <Empty
+      icon="client"
+      title="Start with a client"
+      body="Add a client to start a project and draft your first invoice."
+      action="Add client"
+      onPress={() => edit('client')}
+    />
+  );
+  if (records.projects.length) return (
+    <Empty
+      icon="project"
+      title="No active projects"
+      body="Find planned, on-hold and completed work in Projects."
+      action="View projects"
+      onPress={() => router.push('/projects')}
+    />
+  );
+  if (records.clients.length === 1) {
+    const client = records.clients[0];
+    return (
+      <Empty
+        icon="project"
+        title={'Start a project for ' + client.name}
+        body="Open the project to add tasks and draft your first invoice."
+        action="Create linked project"
+        onPress={() => edit('project', { clientId: client.id })}
+      />
+    );
+  }
   return (
     <Empty
       icon="project"

@@ -7,11 +7,11 @@ import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
 import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
 import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeOut, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { WorkspaceProvider, useWorkspace } from '@/services/workspace';
 import { AuthProvider, isValidCallbackUrl, useAuth } from '@/services/auth';
 import { useDarkMode, usePalette } from '@/hooks/use-theme';
-import { Button, T, layout } from '@/components/ui/primitives';
+import { Button, Skeleton, T, layout } from '@/components/ui/primitives';
 import { Wordmark } from '@/components/navigation/WorkspaceNav';
 export const unstable_settings = { anchor: '(tabs)' };
 function Navigation() {
@@ -70,9 +70,7 @@ function Navigation() {
             <Button label="Retry" onPress={retry} />
           </>
         ) : (
-          [160, 76, 76].map((height, i) => (
-            <View key={i} style={{ height, borderRadius: 18, backgroundColor: p.inset }} />
-          ))
+          <Skeleton label="Opening your workspace..." />
         )}
       </View>
     );
@@ -111,23 +109,25 @@ function Navigation() {
         </View>
       )}
       {!!notice && (
-        <View
+        <Animated.View
+          entering={FadeInUp.duration(190).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
           pointerEvents="none"
           style={{
             position: 'absolute',
-            bottom: insets.bottom + 74,
+            bottom: insets.bottom + 96,
             alignSelf: 'center',
             maxWidth: '90%',
             paddingVertical: 10,
             paddingHorizontal: 18,
             borderRadius: 14,
-            backgroundColor: '#163F39',
+            backgroundColor: p.primary,
           }}
         >
-          <T accessibilityLiveRegion="polite" color="#FFFFFF" variant="label">
+          <T accessibilityLiveRegion="polite" color={p.onPrimary} variant="label">
             {notice}
           </T>
-        </View>
+        </Animated.View>
       )}
     </View>
   );

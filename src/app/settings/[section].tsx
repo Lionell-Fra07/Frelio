@@ -1,3 +1,5 @@
+import { usePalette } from '@/hooks/use-theme';
+import { ClientStatus } from '@/components/ClientStatus';
 import { useState } from 'react';
 import { Switch } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -23,7 +25,7 @@ const copy: Record<string, [string, string][]> = {
     ],
     [
       'Local storage',
-      'Your workspace is saved in this browser or app installation. Clearing its storage removes local records.',
+      'Personal business records sync to your account. Demo records, activity, introduction progress and appearance are stored on this device.',
     ],
   ],
   privacy: [
@@ -49,7 +51,7 @@ const copy: Record<string, [string, string][]> = {
     ],
     [
       'About this version',
-      'This release supports local business records and a separate sample workspace.',
+      'Personal work syncs to your account. Demo records stay on this device.',
     ],
   ],
 };
@@ -64,8 +66,16 @@ const pages: Record<string, string> = {
   about: 'About Frelio',
 };
 export default function Settings() {
-  const { section } = useLocalSearchParams<{ section: string }>(),
-    { profile, saveProfile, state, update, notify } = useWorkspace();
+  const { section } = useLocalSearchParams<{ section: string }>();
+  const { clientsLoading, clientsError } = useWorkspace();
+  if (['profile', 'business', 'invoicing'].includes(section) && (clientsLoading || clientsError))
+    return <ClientStatus detail />;
+  return <SettingsSection key={section} section={section} />;
+}
+
+function SettingsSection({ section }: { section: string }) {
+  const p = usePalette();
+  const { profile, saveProfile, state, update, notify } = useWorkspace();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState('');
   const { draft: d, field, errors, setErrors } = useDraft<Profile>(profile);
@@ -90,7 +100,7 @@ export default function Settings() {
         <Back fallback="/more" />
         <Header
           title="Notification preferences"
-          subtitle="These preferences are saved on this device. Push and scheduled reminders require a connected notification service."
+          subtitle="These choices are saved on this device. Reminders and payment alerts are not sent in this beta. The bell shows workspace activity."
         />
         <Card>
           {(
@@ -106,6 +116,8 @@ export default function Settings() {
               end={
                 <Switch
                   accessibilityLabel={title}
+                  trackColor={{ false: p.border, true: p.teal }}
+                  ios_backgroundColor={p.border}
                   value={state.preferences[key]}
                   onValueChange={(v) =>
                     update((s) => ({ ...s, preferences: { ...s.preferences, [key]: v } }))
@@ -127,7 +139,7 @@ export default function Settings() {
     setErrors(e);
     if (Object.keys(e).length) return;
     setSaving(true);
-    const message = await saveProfile(d, section === 'invoicing');
+    const message = await saveProfile(d, section);
     setSaving(false);
     if (message) return setFailure(message);
     notify('Settings saved');
@@ -140,7 +152,7 @@ export default function Settings() {
         <>
           <Field label="Full name" value={d.name} onChangeText={(v) => field('name', v)} />
           <Field
-            label="Email"
+            label="Contact email (does not change sign-in)"
             keyboardType="email-address"
             autoCapitalize="none"
             value={d.email}

@@ -7,6 +7,7 @@ import { useAuth } from '@/services/auth';
 
 export default function SignUp() {
   const { signUp, configured } = useAuth();
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -24,7 +25,7 @@ export default function SignUp() {
       return;
     }
     setLoading(true);
-    const result = await signUp(email, password);
+    const result = await signUp(email, password, name.trim());
     setLoading(false);
     if (result.error) {
       setError(result.error);
@@ -34,6 +35,7 @@ export default function SignUp() {
   };
   return (
     <AuthShell title="Create your account" subtitle="Start organizing your freelance business with Frelio.">
+      <Field label="Full name (optional)" value={name} onChangeText={setName} editable={!loading} />
       <Field
         label="Email address"
         value={email}
@@ -68,7 +70,7 @@ export default function SignUp() {
       />
       <AuthMessage message={error} />
       <T muted variant="small">
-        We will email you a verification link before your first sign in.
+        If email confirmation is required, open the link we send to finish signing up.
       </T>
       <Button label="Create account" onPress={submit} loading={loading} disabled={loading} />
       <AuthFooter prompt="Already have an account?" action="Sign in" onPress={() => router.push('/sign-in' as Href)} />

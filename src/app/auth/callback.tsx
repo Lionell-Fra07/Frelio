@@ -57,7 +57,9 @@ export default function AuthCallback() {
         : !error && !loadError && <T>One moment while we validate the link.</T>}
       <AuthMessage message={error} />
       {complete && loadError && <Button label="Retry opening workspace" onPress={retry} />}
-      {(waiting || !!error) && <Button label="Back to sign in" onPress={() => router.replace('/sign-in' as Href)} />}
+      {(waiting || !!error) && (session
+        ? <Button label="Return to workspace" onPress={() => router.replace(recoveryPending ? '/reset-password' : '/')} />
+        : <Button label="Back to sign in" onPress={() => router.replace('/sign-in' as Href)} />)}
     </AuthShell>
   );
 }

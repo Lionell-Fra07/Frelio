@@ -216,20 +216,26 @@ export function InvoiceForm({
             onChangeText={(v) => updateLine(l.id, 'name', v)}
             error={errors[l.id + 'name']}
           />
-          <Field
-            label="Quantity"
-            keyboardType="decimal-pad"
-            value={l.quantity}
-            onChangeText={(v) => updateLine(l.id, 'quantity', v)}
-            error={errors[l.id + 'quantity']}
-          />
-          <Field
-            label="Rate"
-            keyboardType="decimal-pad"
-            value={l.rate}
-            onChangeText={(v) => updateLine(l.id, 'rate', v)}
-            error={errors[l.id + 'rate']}
-          />
+          <View style={[layout.row, { alignItems: 'flex-start' }]}>
+            <View style={layout.flex}>
+              <Field
+                label="Quantity"
+                keyboardType="decimal-pad"
+                value={l.quantity}
+                onChangeText={(v) => updateLine(l.id, 'quantity', v)}
+                error={errors[l.id + 'quantity']}
+              />
+            </View>
+            <View style={layout.flex}>
+              <Field
+                label="Rate"
+                keyboardType="decimal-pad"
+                value={l.rate}
+                onChangeText={(v) => updateLine(l.id, 'rate', v)}
+                error={errors[l.id + 'rate']}
+              />
+            </View>
+          </View>
         </Card>
       ))}
       <Button
@@ -238,22 +244,28 @@ export function InvoiceForm({
         secondary
         onPress={() => setLines((a) => [...a, newLine()])}
       />
-      <Field
-        label="Discount (%)"
-        keyboardType="decimal-pad"
-        placeholder="0"
-        value={d.discount}
-        onChangeText={(v) => field('discount', v)}
-        error={errors.discount}
-      />
-      <Field
-        label="Tax (%)"
-        keyboardType="decimal-pad"
-        placeholder="0"
-        value={d.tax}
-        onChangeText={(v) => field('tax', v)}
-        error={errors.tax}
-      />
+      <View style={[layout.row, { alignItems: 'flex-start' }]}>
+        <View style={layout.flex}>
+          <Field
+            label="Discount (%)"
+            keyboardType="decimal-pad"
+            placeholder="0"
+            value={d.discount}
+            onChangeText={(v) => field('discount', v)}
+            error={errors.discount}
+          />
+        </View>
+        <View style={layout.flex}>
+          <Field
+            label="Tax (%)"
+            keyboardType="decimal-pad"
+            placeholder="0"
+            value={d.tax}
+            onChangeText={(v) => field('tax', v)}
+            error={errors.tax}
+          />
+        </View>
+      </View>
       <Field
         label="Invoice notes"
         multiline

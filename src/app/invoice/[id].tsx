@@ -59,10 +59,10 @@ export default function InvoiceDetail() {
         <T variant="micro" muted>
           TOTAL INVOICE · {i.currency}
         </T>
-        <T variant="value">{money(s.total, i.currency)}</T>
-        <Row title="Issued" sub={dateLabel(i.issue)} />
-        <Row title="Due" sub={dateLabel(i.due)} />
-        {!!i.paidOn && <Row title="Paid on" sub={dateLabel(i.paidOn)} />}
+        <T variant="value" adjustsFontSizeToFit numberOfLines={1}>{money(s.total, i.currency)}</T>
+        <Row icon="calendar" title="Issued" sub={dateLabel(i.issue)} />
+        <Row icon="time" title="Due" sub={dateLabel(i.due)} />
+        {!!i.paidOn && <Row icon="check" title="Paid on" sub={dateLabel(i.paidOn)} />}
       </Card>
       <Card>
         <Section title="Billing details" />
@@ -96,18 +96,18 @@ export default function InvoiceDetail() {
             key={v.id}
             title={v.name}
             sub={v.quantity + ' × ' + money(v.rate, i.currency)}
-            end={<T>{money(lineCents(v) / 100, i.currency)}</T>}
+            end={<T style={{ fontVariant: ['tabular-nums'], textAlign: 'right' }}>{money(lineCents(v) / 100, i.currency)}</T>}
           />
         ))}
-        <Row title="Subtotal" end={<T>{money(s.subtotal, i.currency)}</T>} />
+        <Row title="Subtotal" end={<T style={{ fontVariant: ['tabular-nums'], textAlign: 'right' }}>{money(s.subtotal, i.currency)}</T>} />
         {i.discount > 0 && (
           <Row
             title={'Discount (' + i.discount + '%)'}
-            end={<T>−{money(s.discount, i.currency)}</T>}
+            end={<T style={{ fontVariant: ['tabular-nums'], textAlign: 'right' }}>−{money(s.discount, i.currency)}</T>}
           />
         )}
         {i.tax > 0 && (
-          <Row title={'Tax (' + i.tax + '%)'} end={<T>{money(s.tax, i.currency)}</T>} />
+          <Row title={'Tax (' + i.tax + '%)'} end={<T style={{ fontVariant: ['tabular-nums'], textAlign: 'right' }}>{money(s.tax, i.currency)}</T>} />
         )}
         <Row title="Total" end={<T variant="section">{money(s.total, i.currency)}</T>} />
       </Card>

@@ -1,3 +1,4 @@
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Wordmark } from '@/components/navigation/WorkspaceNav';
@@ -15,10 +16,14 @@ export function AuthShell({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const p = usePalette();
   return (
     <Screen detail>
-      <View style={{ alignItems: 'center', paddingTop: 12, paddingBottom: 8 }}>
-        <Wordmark />
+      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', overflow: 'hidden',
+        paddingVertical: 24, alignItems: 'center', backgroundColor: p.brand, borderRadius: 24 }}>
+        <View style={{ position: 'absolute', width: 190, height: 190, borderRadius: 95, borderWidth: 27,
+          borderColor: p.mint + '14', top: -80, right: -46 }} />
+        <Wordmark dark />
       </View>
       <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', gap: 20 }}>
         <Header title={title} subtitle={subtitle} />
@@ -33,7 +38,7 @@ export function AuthMessage({ message, success = false }: { message?: string; su
   const p = usePalette();
   if (!message) return null;
   return (
-    <View
+    <Animated.View entering={FadeInDown.duration(170).reduceMotion(ReduceMotion.System)}
       accessibilityRole="alert"
       style={{
         backgroundColor: success ? p.tint : p.rose,
@@ -44,7 +49,7 @@ export function AuthMessage({ message, success = false }: { message?: string; su
       <T color={success ? p.teal : p.danger} variant="small">
         {message}
       </T>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -53,7 +58,7 @@ export function AuthFooter({ prompt, action, onPress }: { prompt: string; action
   return (
     <View style={[layout.row, { justifyContent: 'center', flexWrap: 'wrap' }]}>
       <T muted>{prompt}</T>
-      <Tap label={action} onPress={onPress} style={{ paddingVertical: 8, paddingHorizontal: 2 }}>
+      <Tap label={action} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 3 }}>
         <T color={p.teal} variant="label">
           {action}
         </T>

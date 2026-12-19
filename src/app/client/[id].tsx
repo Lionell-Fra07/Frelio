@@ -39,8 +39,10 @@ export default function ClientDetail() {
   return (
     <Screen detail>
       <Back fallback="/clients" />
-      <Avatar size={64} name={c.name} />
-      <Header title={c.name} subtitle={c.company} eyebrow="Client profile" />
+      <View style={layout.row}>
+        <Avatar size={58} name={c.name} />
+        <View style={layout.flex}><Header title={c.name} subtitle={c.company} eyebrow="Client profile" /></View>
+      </View>
       <View style={layout.wrap}>
         {!!c.email && (
           <Button label="Email client" icon="mail" onPress={() => contact('mailto:' + c.email)} />
@@ -57,8 +59,8 @@ export default function ClientDetail() {
       </View>
       <Card>
         <Section title="Contact details" />
-        {!!c.email && <Row title="Email" sub={c.email} />}
-        {!!c.phone && <Row title="Phone" sub={c.phone} />}
+        {!!c.email && <Row icon="mail" title="Email" sub={c.email} />}
+        {!!c.phone && <Row icon="phone" title="Phone" sub={c.phone} />}
         {!!c.address && <Row title="Location" sub={c.address} />}
         <Row title="Notes" sub={c.notes || 'No notes yet.'} />
       </Card>

@@ -6,11 +6,19 @@ import { AuthFooter, AuthMessage, AuthShell } from '@/components/auth/AuthShell'
 import { useAuth } from '@/services/auth';
 
 export default function ResetPassword() {
-  const { recoveryPending, updatePassword } = useAuth();
+  const { recoveryPending, updatePassword, signOut } = useAuth();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const leave = async () => {
+    if (loading) return;
+    setLoading(true);
+    const result = await signOut();
+    setLoading(false);
+    if (result.error) setError(result.error);
+    else router.replace('/sign-in' as Href);
+  };
   const submit = async () => {
     if (loading) return;
     setError('');
@@ -28,7 +36,7 @@ export default function ResetPassword() {
       {!recoveryPending ? (
         <>
           <T>This page is only available from a valid password reset link.</T>
-          <Button label="Back to sign in" onPress={() => router.replace('/sign-in' as Href)} />
+          <Button label="Back to sign in" onPress={leave} />
         </>
       ) : (
         <>
@@ -57,7 +65,7 @@ export default function ResetPassword() {
           <Button label="Update password" onPress={submit} loading={loading} disabled={loading} />
         </>
       )}
-      <AuthFooter prompt="Need another account?" action="Back to sign in" onPress={() => router.replace('/sign-in' as Href)} />
+      <AuthFooter prompt="Need another account?" action="Back to sign in" onPress={leave} />
     </AuthShell>
   );
 }

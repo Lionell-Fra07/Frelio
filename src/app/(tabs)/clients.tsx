@@ -55,7 +55,7 @@ export default function Clients() {
         return (
           <Card onPress={() => openClient(c.id)} label={'Open ' + c.name}>
             <View style={layout.row}>
-              <Avatar name={c.name} />
+              <Avatar size={46} name={c.name} />
               <View style={layout.flex}>
                 <T variant="heading">{c.name}</T>
                 {!!c.company && (
@@ -71,7 +71,7 @@ export default function Clients() {
                 {c.email}
               </T>
             )}
-            <T variant="small" color={owed ? p.amber : p.teal}>
+            <T variant="small" style={{ borderTopWidth: 1, borderTopColor: p.border, paddingTop: 10 }} color={owed ? p.amber : p.teal}>
               {projectsLoading || projectsError ? 'Project count unavailable' : active + (active === 1 ? ' active project' : ' active projects')}
               {owed ? ' · Payment outstanding' : ''}
             </T>

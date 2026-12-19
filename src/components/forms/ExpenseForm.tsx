@@ -76,6 +76,7 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
       />
       <Field
         label="Amount"
+        placeholder="0.00"
         value={d.amount}
         keyboardType="decimal-pad"
         onChangeText={(v) => field('amount', v)}

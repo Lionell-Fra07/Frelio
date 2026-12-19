@@ -80,9 +80,9 @@ export function ProgressBar({ value }: { value: number }) {
     <View
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: value }}
-      style={{ height: 6, borderRadius: 6, backgroundColor: p.inset, overflow: 'hidden' }}
+      style={{ height: 8, borderRadius: 8, backgroundColor: p.inset, overflow: 'hidden' }}
     >
-      <Animated.View style={[{ height: 6, borderRadius: 6, backgroundColor: p.chart }, style]} />
+      <Animated.View style={[{ height: 8, borderRadius: 8, backgroundColor: p.chart }, style]} />
     </View>
   );
 }
@@ -118,7 +118,7 @@ export function ProjectCard({ project, compact = false }: { project: Project; co
           <T variant="small" muted>
             Progress
           </T>
-          <T variant="small">{percent}%</T>
+          <T variant="small" style={{ fontFamily: 'DMBold', fontVariant: ['tabular-nums'] }}>{percent}%</T>
         </View>
         <ProgressBar value={percent} />
       </View>
@@ -128,7 +128,7 @@ export function ProjectCard({ project, compact = false }: { project: Project; co
         <View style={layout.row}>
           <Icon name="calendar" size={14} color={p.muted} />
           <T variant="small" muted>
-            {dateLabel(project.due)}
+            {project.due ? dateLabel(project.due) : 'No deadline'}
           </T>
         </View>
         {!compact && (

@@ -1,3 +1,4 @@
+import { sizes } from '@/constants/theme';
 import Svg, { Path } from 'react-native-svg';
 import { usePalette } from '@/hooks/use-theme';
 const paths = {
@@ -42,7 +43,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 export function Icon({
   name,
-  size = 20,
+  size = sizes.icon,
   color,
 }: {
   name: IconName;
@@ -56,7 +57,7 @@ export function Icon({
         d={paths[name]}
         fill="none"
         stroke={color ?? p.ink}
-        strokeWidth={1.65}
+        strokeWidth={size < 18 ? 1.95 : 1.75}
         strokeLinejoin="round"
         strokeLinecap="round"
       />

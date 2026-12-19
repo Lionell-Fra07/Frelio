@@ -104,7 +104,7 @@ async function app(t, { path = '/sign-in', initial = launch, link = launch, os =
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0 }) },
     '@/hooks/use-theme': { useDarkMode: empty, usePalette: () => ({}) },
     '@/components/navigation/WorkspaceNav': { Wordmark: empty },
-    '@/components/ui/primitives': { Button: empty, T: empty, layout: {} },
+    '@/components/ui/primitives': { Button: empty, Skeleton: empty, T: empty, layout: {} },
     '@/components/ui/fields': { Field: empty },
     '@/components/auth/AuthShell': {
       AuthShell: ({ title, children }) => { state.title = title; return children; },
@@ -262,4 +262,18 @@ test('development diagnostics contain only route labels, outcomes and session pr
   assert.ok(lines.some(line => line === '[Frelio auth] exchange verified'));
   assert.ok(lines.includes('[Frelio auth] route / session true status authenticated'));
   assert.ok(lines.every(line => !/dummy|access_token|refresh_token|:\/\/|@|new-user/.test(line)));
+});
+
+test('reopening a consumed confirmation does not exchange twice or strand the signed-in user', async t => {
+  const a = await app(t, { path: '/auth/callback', link: signup });
+  await a.render(() => a.boot.resolve(response(null)));
+  await a.render(() => a.exchange.resolve(response(confirmed)));
+  assert.equal(a.screen, '/');
+  await a.render(() => {
+    a.path = '/auth/callback';
+    a.params = { type: 'signup', access_token: 'dummy', refresh_token: 'dummy' };
+    a.runtime(signup);
+  });
+  assert.equal(a.calls, 1);
+  assert.equal(a.screen, '/');
 });

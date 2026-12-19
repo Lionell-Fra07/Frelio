@@ -20,7 +20,7 @@ function fields({ name, company, email, phone, address, notes }: Client) {
 
 export async function loadClients(db: Db, userId: string, cache: Workspace) {
   // profiles_workspace_owner_fk binds (workspace_id, id) to (id, owner_id).
-  const { data: profile, error } = await db.from('profiles').select('workspace_id,currency').eq('id', userId).single();
+  const { data: profile, error } = await db.from('profiles').select('*').eq('id', userId).single();
   if (error) throw error;
   const workspace = profile.workspace_id;
   if (cache.clientWorkspaceId && cache.clientWorkspaceId !== workspace) throw new LocalClientConflict();
@@ -62,7 +62,7 @@ export async function loadClients(db: Db, userId: string, cache: Workspace) {
     if (data.length < 250) break;
   }
   if (!cache.clientWorkspaceId && aliases.size) throw new LocalClientConflict();
-  return { workspace, clients, currency: profile.currency };
+  return { workspace, clients, remoteProfile: profile };
 }
 
 export async function writeClient(db: Db, workspace: string, client: Client, action: 'create' | 'edit' | 'delete') {

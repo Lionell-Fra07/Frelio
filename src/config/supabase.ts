@@ -3,15 +3,30 @@ import 'react-native-url-polyfill/auto';
 import type { Database } from '@/types/database.generated';
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+function readSupabaseUrl(value?: string) {
+  const url = value?.trim();
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (['http:', 'https:'].includes(parsed.protocol) && parsed.hostname && !/[<>]/.test(url)) {
+      return url;
+    }
+  } catch {
+    // Keep Expo Router and the unconfigured sign-in screen available.
+  }
+  console.warn('Invalid EXPO_PUBLIC_SUPABASE_URL. Set the actual Supabase URL and restart Expo.');
+  return null;
+}
+
+const supabaseUrl = readSupabaseUrl(process.env.EXPO_PUBLIC_SUPABASE_URL);
 
 // Keep compatibility with the existing local .env while supporting the example name.
 const supabasePublishableKey =
-  process.env.EXPO_PUBLIC_SUPABASE_KEY ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  process.env.EXPO_PUBLIC_SUPABASE_KEY?.trim() || process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
 const authStorage = typeof localStorage === 'undefined' ? undefined : localStorage;
 
 export const supabase =
-  supabaseUrl && supabasePublishableKey
+  supabaseUrl && supabasePublishableKey && !supabasePublishableKey.startsWith('<')
     ? createClient<Database>(supabaseUrl, supabasePublishableKey, {
         auth: {
           ...(authStorage ? { storage: authStorage } : {}),

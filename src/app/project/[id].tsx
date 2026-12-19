@@ -58,21 +58,24 @@ export default function ProjectDetail() {
       </View>
       {busy && <T>Saving project…</T>}
       {!!failure && <T accessibilityRole="alert">{failure} Reopen Project actions to retry.</T>}
-      <ProjectArt seed={id} size={58} />
-      <Header title={p.name} subtitle={p.description} eyebrow="Project" />
+      <View style={layout.row}>
+        <ProjectArt seed={id} size={54} />
+        <View style={layout.flex}><Header title={p.name} eyebrow="Project" /></View>
+      </View>
+      {!!p.description && <T muted>{p.description}</T>}
       <View style={layout.wrap}>
         <Badge value={p.status} />
         <Badge value={p.priority} />
       </View>
       <Card>
         <Row
-          title="Client"
+          icon="client" title="Client"
           sub={clientName(records, p.clientId)}
           onPress={p.clientId ? () => openClient(p.clientId) : undefined}
         />
         <Row title="Schedule" sub={dateLabel(p.start) + ' → ' + dateLabel(p.due)} icon="calendar" />
-        <Row title="Budget" end={<T>{money(p.budget, p.currency)}</T>} />
-        <Row title="Project progress" end={<T>{progress(p)}%</T>} />
+        <Row title="Budget" icon="finance" end={<T variant="heading">{money(p.budget, p.currency)}</T>} />
+        <Row title="Project progress" end={<T variant="heading">{progress(p)}%</T>} />
         <ProgressBar value={progress(p)} />
       </Card>
       <Card>
@@ -88,11 +91,11 @@ export default function ProjectDetail() {
               onPress={() => openTask(t.id, id)}
               style={[layout.flex, { minHeight: 44, justifyContent: 'center' }]}
             >
-              <T variant="label" style={{ textDecorationLine: t.done ? 'line-through' : 'none' }}>
+              <T variant="label" muted={t.done} style={{ textDecorationLine: t.done ? 'line-through' : 'none' }}>
                 {t.name}
               </T>
               <T variant="small" muted>
-                {t.priority} · {dateLabel(t.due)}
+                {t.priority} · {t.due ? dateLabel(t.due) : 'No due date'}
               </T>
             </Tap>
           </View>

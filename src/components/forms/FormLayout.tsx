@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useState } from 'react';
-import { Back, Button, Header, Screen, T, layout } from '@/components/ui/primitives';
+import { back, Back, Button, Header, Screen, T, layout } from '@/components/ui/primitives';
 import { usePalette } from '@/hooks/use-theme';
 import { useWorkspace } from '@/services/workspace';
 export function FormLayout({
@@ -30,7 +30,7 @@ export function FormLayout({
       <Back />
       <Header
         title={title}
-        eyebrow={state.mode === 'demo' ? 'Demo workspace' : workspaceLabel ?? 'Local workspace'}
+        eyebrow={state.mode === 'demo' ? 'Demo workspace' : workspaceLabel ?? 'Personal workspace'}
       />
       <View style={{ gap: 16 }}>{children}</View>
       {error && (
@@ -38,9 +38,10 @@ export function FormLayout({
           Check the highlighted fields before saving.
         </T>
       )}
-      <View style={layout.stack}>
+      <View style={[layout.stack, { paddingTop: 16, borderTopWidth: 1, borderTopColor: p.border }]}>
         <Button label={label} icon="check" onPress={save} loading={saving} />
         {extra}
+        <Button secondary label="Cancel" onPress={() => back()} disabled={saving} />
       </View>
     </Screen>
   );

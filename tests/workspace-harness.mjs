@@ -12,7 +12,7 @@ import ts from 'typescript';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.window = { HTMLIFrameElement: class {} };
-function compile(file, modules = {}) {
+export function compile(file, modules = {}) {
   const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -65,12 +65,18 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     Screen: view, T: props => {
       if (Array.isArray(props.children) && props.children[1] === '%') ui.progress = props.children[0];
       if (['section', 'value'].includes(props.variant)) ui.values.push(props.children); if (props.variant === 'label') ui.labels.push(props.children); if (props.accessibilityRole === 'alert') ui.alerts.push(props.children); return null; },
-    Badge: empty, Tap: ({ label, onPress, children }) => { if (label) ui.actions[label] = onPress; return children; },
+    Skeleton: empty, Badge: empty, Tap: ({ label, onPress, children }) => { if (label) ui.actions[label] = onPress; return children; },
     IconButton: ({ label, onPress }) => { ui.actions[label] = onPress; return null; },
     Avatar: empty,
     Row: ({ title, onPress, end, sub }) => { ui.subs[title] = sub; ui.rows.push(title); if (onPress) ui.actions[title] = onPress; return end ?? null; },
-    Section: ({ action, onPress }) => { if (action) ui.actions[action] = onPress; return null; }, Back: empty, Header: empty, Empty: empty, Choices: ({ options, onChange }) => { for (const v of options) ui.actions[v] = () => onChange(v); return null; },
-    layout: {}, back: path => { ui.route = path === '/projects' ? 'projects' : path === '/finances' ? 'finances' : 'list'; },
+    Section: ({ action, onPress }) => { if (action) ui.actions[action] = onPress; return null; }, Back: empty, Header: ({ title }) => { ui.heading = title; return null; },
+    Empty: ({ action, onPress, title }) => { ui.empty = title; if (action) ui.actions[action] = onPress; return null; }, Choices: ({ options, onChange }) => { for (const v of options) ui.actions[v] = () => onChange(v); return null; },
+    layout: {}, back: path => {
+      if (ui.navigation?.length) {
+        Object.assign(ui, ui.navigation.pop());
+        return;
+      }
+      ui.route = path === '/projects' ? 'projects' : path === '/finances' ? 'finances' : 'list'; },
     ListScreen: ({ data, header, empty, render }) => {
       ui.list = data;
       return createElement(React.Fragment, {}, header, !data.length && empty, ...data.map(render));
@@ -80,8 +86,8 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     react: React, 'react/jsx-runtime': jsx, expo: { uuid }, 'react-native': { View: view, useWindowDimensions: () => ({ width: 390 }) },
     'react-native-svg': { __esModule: true, default: empty, Path: empty, Circle: empty, Rect: empty },
     'react-native-reanimated': {
-      __esModule: true, default: { View: empty }, useAnimatedStyle: empty,
-      FadeIn: { duration: () => ({ reduceMotion: empty }) }, ReduceMotion: {},
+      __esModule: true, default: { View: view }, useAnimatedStyle: empty,
+      ZoomIn: { duration: () => ({ reduceMotion: empty }) }, FadeIn: { duration: () => ({ reduceMotion: empty }) }, ReduceMotion: {},
     },
     '@/types/workspace': types,
     './expenses': expenses, './projects': projectService, './invoices': invoiceService,
@@ -89,7 +95,10 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     '@/components/dashboard/RevenueChart': { RevenueChart: empty },
     '@/components/dashboard/HomeSections': { ActivityList: empty, NoProjects: empty, QuickActions: empty, WorkspaceLabel: empty, Upcoming: empty },
     '@/components/navigation/WorkspaceNav': { Wordmark: empty },
-    'expo-router': { useLocalSearchParams: () => ({ ...ui.params, id: ui.id, kind: ui.kind }) },
+    'expo-router': { router: {
+      push: path => { ui.route = path.slice(1); },
+      replace: path => { ui.route = path === '/' ? 'dashboard' : path.slice(1); },
+    }, useLocalSearchParams: () => ({ ...ui.params, id: ui.id, kind: ui.kind }) },
     './auth': { useAuth: () => ({ user: ui.user }) },
     './ledger': { id: randomUUID }, '@/services/ledger': compile('services/ledger.ts'),
     './workspace-defaults': defaults, './clients': service,
@@ -111,7 +120,13 @@ async function mount(t, db, user, storage, service = clients, projectService = p
       openInvoice: id => { ui.id = id; ui.route = 'invoice'; },
       openClient: id => { ui.id = id; ui.route = 'detail'; },
       openProject: id => { ui.id = id; ui.route = 'project'; },
-      edit: (kind, params) => { ui.kind = kind; ui.params = params; ui.id = params?.id; ui.route = 'form'; },
+      edit: (kind, params) => {
+        ui.navigation?.push({ route: ui.route, kind: ui.kind, id: ui.id, params: ui.params });
+        ui.kind = kind;
+        ui.params = params;
+        ui.id = params?.id;
+        ui.route = 'form';
+      },
     },
   };
   const ws = modules['@/services/workspace'] = compile('services/workspace.tsx', modules);
@@ -124,7 +139,7 @@ async function mount(t, db, user, storage, service = clients, projectService = p
       return null;
     } },
   });
-  modules['@/components/dashboard/HomeSections'].Upcoming = compile('components/dashboard/HomeSections.tsx', modules).Upcoming;
+  modules['@/components/dashboard/HomeSections'] = compile('components/dashboard/HomeSections.tsx', modules);
   modules['@/components/InvoiceStatus'] = compile('components/InvoiceStatus.tsx', modules);
   modules['@/components/records/FinanceRows'] = compile('components/records/FinanceRows.tsx', modules);
   modules['@/components/ClientStatus'] = compile('components/ClientStatus.tsx', modules);
@@ -137,7 +152,11 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     modules['@/components/forms/' + type + 'Form'] = compile('components/forms/' + type + 'Form.tsx', modules);
   }
   modules['@/components/forms/FormLayout'] = modules['./FormLayout'];
+  modules['@/services/auth'] = modules['./auth'];
+  modules['expo-constants'] = { __esModule: true, default: {} };
   const screens = {
+    more: compile('app/(tabs)/more.tsx', modules).default,
+    onboarding: compile('app/onboarding.tsx', modules).default,
     settings: compile('app/settings/[section].tsx', modules).default,
     deadlines: compile('app/deadlines.tsx', modules).default,
     invoice: compile('app/invoice/[id].tsx', modules).default,
@@ -159,7 +178,7 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     ui.income = undefined;
     ui.metrics = {};
     ui.progress = undefined;
-    ui.route = route; ui.labels = []; ui.kind = kind; ui.id = undefined; ui.params = route === 'settings' ? { section: 'invoicing' } : {}; ui.rows = [];
+    ui.route = route; ui.labels = []; ui.kind = kind; ui.id = undefined; ui.params = route === 'settings' ? { section: kind ?? 'invoicing' } : {}; ui.rows = [];
     await ui.render();
   };
   ui.press = async (label, value) => {
@@ -186,9 +205,9 @@ async function localStack(t) {
     if (error) throw Error('Local request failed: ' + (error.code ?? error.status));
     return data;
   };
-  const account = async () => {
+  const account = async (name = '') => {
     const credentials = { email: 'clients-' + randomUUID() + '@example.test', password: randomUUID() + 'Aa1!' };
-    const { user, session } = await query(db.auth.signUp(credentials));
+    const { user, session } = await query(db.auth.signUp({ ...credentials, options: { data: { full_name: name } } }));
     assert.ok(session && /^[a-f0-9-]{36}$/.test(user.id));
     t.after(() => docker('exec', 'supabase_db_Frelio', 'psql', '-XAt', '-v', 'ON_ERROR_STOP=1',
       '-U', 'postgres', '-d', 'postgres', '-c',

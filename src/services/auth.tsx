@@ -21,7 +21,7 @@ type AuthContextValue = {
   isLoading: boolean;
   recoveryPending: boolean;
   incomingUrl: string | null | undefined;
-  signUp: (email: string, password: string) => Promise<AuthResult>;
+  signUp: (email: string, password: string, name?: string) => Promise<AuthResult>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signOut: () => Promise<AuthResult>;
   resendVerificationEmail: (email: string) => Promise<AuthResult>;
@@ -176,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+  const signUp = useCallback(async (email: string, password: string, name = ''): Promise<AuthResult> => {
     if (!supabase) return invalidConfiguration();
     const normalizedEmail = email.trim().toLowerCase();
     if (!validateEmail(normalizedEmail)) return invalidEmail();
@@ -184,7 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.auth.signUp({
       email: normalizedEmail,
       password,
-      options: { emailRedirectTo: authRedirectUrl() },
+      options: { emailRedirectTo: authRedirectUrl(), data: { full_name: name.trim() } },
     });
     if (error) return { error: friendlyError(error) };
     if (data.user?.identities && data.user.identities.length === 0) {
@@ -256,12 +256,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleAuthUrl = useCallback(async (url: string): Promise<AuthUrlResult> => {
     setInitial(null);
-    setConsumedKey(nextAuthCallback([url], null, false)?.key ?? null);
+    const key = nextAuthCallback([url], null, false)?.key ?? null;
+    setConsumedKey(key);
     if (!supabase) return { type: 'none', error: invalidConfiguration().error };
     if (!isValidCallbackUrl(url)) return { type: 'none', error: 'This authentication link is not valid for Frelio.' };
     const params = authParams(url);
     if (params.error || params.error_code || params.error_description) {
       return { type: 'none', error: friendlyError(new Error(params.error_description || params.error_code || params.error)) };
+    }
+    // Router can remount this screen with the same confirmation credentials.
+    if (key && key === consumedKey) {
+      if (session) return { type: 'verified', error: null };
+      return { type: 'none', error: 'This link was already opened. Sign in or request a new link.' };
     }
     const recovery = params.type === 'recovery';
     try {
@@ -302,7 +308,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       return { type: 'none', error: friendlyError(error, 'Could not sign you in. Request a new link and try again.') };
     }
-  }, [applySession, session]);
+  }, [applySession, consumedKey, session]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import Animated, { ZoomIn, ReduceMotion } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { Tap } from '@/components/ui/primitives';
 import type { Task } from '@/types/workspace';
@@ -28,9 +28,9 @@ export function TaskCheck({ task, projectId }: { task: Task; projectId: string }
     >
       <View
         style={{
-          width: 23,
-          height: 23,
-          borderRadius: 7,
+          width: 25,
+          height: 25,
+          borderRadius: 9,
           borderWidth: 1.5,
           borderColor: task.done ? p.teal : p.muted,
           backgroundColor: task.done ? p.teal : 'transparent',
@@ -39,8 +39,8 @@ export function TaskCheck({ task, projectId }: { task: Task; projectId: string }
         }}
       >
         {task.done && (
-          <Animated.View entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}>
-            <Icon name="check" size={15} color={p.bg} />
+          <Animated.View entering={ZoomIn.duration(180).reduceMotion(ReduceMotion.System)}>
+            <Icon name="check" size={17} color={p.bg} />
           </Animated.View>
         )}
       </View>

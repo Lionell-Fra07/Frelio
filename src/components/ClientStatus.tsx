@@ -1,11 +1,11 @@
-import { Back, Button, Screen, T } from '@/components/ui/primitives';
+import { Back, Button, Screen, Skeleton, T } from '@/components/ui/primitives';
 import { useWorkspace } from '@/services/workspace';
 
 export function ClientStatus({ detail = false }: { detail?: boolean }) {
   const { clientsError, retryClients } = useWorkspace();
   const content = (
     <>
-      <T accessibilityLiveRegion="polite">{clientsError || 'Loading clients…'}</T>
+      {clientsError ? <T accessibilityRole="alert">{clientsError}</T> : <Skeleton label="Loading clients…" />}
       {!!clientsError && <Button label="Retry" onPress={retryClients} />}
     </>
   );

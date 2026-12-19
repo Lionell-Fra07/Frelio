@@ -61,12 +61,14 @@ export function RevenueChart({
     <View
       style={{
         backgroundColor: '#132F3D',
-        borderRadius: 20,
-        padding: 21,
+        borderRadius: 24,
+        padding: 19,
         gap: 12,
         overflow: 'hidden',
       }}
     >
+      <View pointerEvents="none" style={{ position: 'absolute', right: -80, top: -130,
+        width: 296, height: 296, borderRadius: 148, borderWidth: 40, borderColor: '#FFFFFF06' }} />
       <View style={[layout.between, { flexWrap: 'wrap' }]}>
         <View style={[layout.row, { gap: 7 }]}>
           <Icon name="chart" size={16} color="#8FDDBF" />
@@ -96,8 +98,9 @@ export function RevenueChart({
         </Tap>
       </View>
       <View style={[layout.between, { flexWrap: 'wrap' }]}>
-        <View>
+        <Animated.View key={total} entering={FadeIn.duration(185).reduceMotion(ReduceMotion.System)} style={{ maxWidth: '100%' }}>
           <T
+            adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.55}
             color="#FFFFFF"
             variant="value"
             style={{ fontSize: 40, lineHeight: 49, letterSpacing: -1.7 }}
@@ -105,9 +108,9 @@ export function RevenueChart({
             {money(total, profile.currency)}
           </T>
           <T color="#B9CECF" variant="small">
-            Total income · {profile.currency}
+            Paid income · {profile.currency}
           </T>
-        </View>
+        </Animated.View>
         {change !== null && (
           <View
             style={{
@@ -176,7 +179,7 @@ export function RevenueChart({
                   d={line('income')}
                   fill="none"
                   stroke="#8BE7C2"
-                  strokeWidth={3}
+                  strokeLinecap="round" strokeWidth={3}
                   vectorEffect="non-scaling-stroke"
                 />
                 {expenses && (

@@ -5,7 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
 import { dateLabel } from '@/services/ledger';
 import { edit, openProject } from '@/services/navigation';
-import { back, Back, Button, Card, Header, Missing, Row, Screen, T } from '@/components/ui/primitives';
+import { back, Back, Badge, Button, Card, Header, Missing, Row, Screen, T } from '@/components/ui/primitives';
 import { TaskCheck } from '@/components/records/TaskCheck';
 export default function TaskDetail() {
   const { id, projectId } = useLocalSearchParams<{ id: string; projectId: string }>(),
@@ -22,9 +22,9 @@ export default function TaskDetail() {
       <Header eyebrow="Task" title={t.name} />
       <Card>
         <Row title={t.done ? 'Completed' : 'To do'} end={<TaskCheck task={t} projectId={p.id} />} />
-        <Row title="Project" sub={p.name} onPress={() => openProject(p.id)} />
-        <Row title="Due date" sub={dateLabel(t.due)} icon="calendar" />
-        <Row title="Priority" sub={t.priority} icon="flag" />
+        <Row icon="project" title="Project" sub={p.name} onPress={() => openProject(p.id)} />
+        <Row title="Due date" sub={t.due ? dateLabel(t.due) : 'No due date'} icon="calendar" />
+        <Row title="Priority" end={<Badge value={t.priority} />} icon="flag" />
         <T muted>{t.notes || 'No task notes yet.'}</T>
       </Card>
       <Button icon="edit" label="Edit task" onPress={() => edit('task', { id, projectId: p.id })} />

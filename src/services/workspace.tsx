@@ -39,7 +39,8 @@ type Context = {
   mutateClient: (client: Client, action: 'create' | 'edit' | 'delete') => Promise<string | null>;
   update: (edit: Edit) => void;
   change: (edit: (current: Records) => Records, kind: Activity['kind'], title: string) => void;
-  saveProfile: (profile: Profile, invoicing?: boolean) => Promise<string | null>;
+  saveProfile: (profile: Profile, section?: string) => Promise<string | null>;
+  finishIntroduction: (mode: Workspace['mode'], details?: Profile) => Promise<string | null>;
   notice: string;
   notify: (value: string) => void;
   retry: () => void;
@@ -146,6 +147,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         // Existing installations may have a device-only currency. Keep it until
         // the user explicitly saves invoicing settings.
         next.useProfileCurrency = true;
+        next.syncedSections = ['profile', 'business', 'invoicing'];
         if (raw) {
           const saved = JSON.parse(raw) as Workspace;
           if (
@@ -195,15 +197,36 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const cache = cachedWorkspace();
     async function load() {
       if (!supabase || !userId) throw Error('Client workspace unavailable');
-      const { clients, workspace, currency } = await loadClients(supabase, userId, cache);
+      const { clients, workspace, remoteProfile: row } = await loadClients(supabase, userId, cache);
       if (!active) return;
       update(s => {
         const personal = replaceClients(s.personal, clients);
         // Prior to import, missing clients are conflicts, not confirmed deletions.
         if (!s.invoiceWorkspaceId) personal.invoices = s.personal.invoices;
         if (!s.projectWorkspaceId) personal.projects = s.personal.projects;
-        const selected = s.useProfileCurrency && currencies.find(code => code === currency);
-        const profile = selected ? { ...s.profile, currency: selected } : s.profile;
+        const profile = { ...s.profile };
+        // Preserve legacy device-only preferences until their section is saved.
+        if (row) {
+          const sections = s.syncedSections ?? [];
+          if (sections.includes('setup') || sections.includes('profile')) profile.name = row.name;
+          if (sections.includes('profile')) {
+            profile.email = row.email;
+            profile.title = row.title;
+          }
+          if (sections.includes('business')) {
+            profile.business = row.business;
+            profile.businessEmail = row.business_email;
+            profile.phone = row.phone;
+            profile.address = row.address;
+          }
+          if (sections.includes('invoicing')) {
+            profile.prefix = row.invoice_prefix;
+            profile.invoiceNotes = row.invoice_notes;
+            profile.terms = String(row.payment_terms_days);
+          }
+          if (s.useProfileCurrency)
+            profile.currency = currencies.find(code => code === row.currency) ?? profile.currency;
+        }
         return { ...s, clientWorkspaceId: workspace, personal, profile };
       });
       setSync({ owner: userId, attempt: clientAttempt, error: '' });
@@ -495,29 +518,58 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       request.saving = false;
     }
   };
-  const saveProfile: Context['saveProfile'] = async (value, invoicing = false) => {
+  const saveProfile: Context['saveProfile'] = async (value, section = 'invoicing') => {
     const request = scope.current;
     if (!ready || !userId || !request.active || request.saving) return 'Please wait and retry.';
-    const personal = state.mode === 'personal';
-    const syncCurrency = personal && (invoicing || value.currency !== state.profile.currency);
-    if (syncCurrency) {
-      if (!supabase || !state.clientWorkspaceId || clientsLoading || clientsError)
-        return 'Load your workspace before saving currency settings.';
-      request.saving = true;
-      try {
-        const { data, error } = await supabase.from('profiles').update({ currency: value.currency })
-          .eq('id', userId).eq('workspace_id', state.clientWorkspaceId).select('currency').single();
-        if (error || data.currency !== value.currency) throw Error();
-      } catch {
-        return 'Could not save the currency. Check your connection and retry.';
-      } finally {
-        request.saving = false;
-      }
+    if (state.mode === 'demo' && section !== 'setup') {
+      update(s => ({ ...s, demoProfile: value }));
+      return null;
     }
-    if (!request.active) return 'The workspace changed.';
-    update(s => personal ? { ...s, profile: value, useProfileCurrency: syncCurrency || s.useProfileCurrency }
-      : { ...s, demoProfile: value });
-    return null;
+    if (!supabase || !state.clientWorkspaceId || clientsLoading || clientsError)
+      return 'Load your personal workspace before saving settings.';
+    const fields = section === 'profile' ? { name: value.name.trim(), title: value.title, email: value.email }
+      : section === 'business' ? { business: value.business, business_email: value.businessEmail,
+        phone: value.phone, address: value.address }
+      : section === 'setup' ? { name: value.name.trim(), currency: value.currency }
+      : { currency: value.currency, invoice_prefix: value.prefix,
+        invoice_notes: value.invoiceNotes, payment_terms_days: Number(value.terms) };
+    request.saving = true;
+    try {
+      const { error } = await supabase.from('profiles').update(fields)
+        .eq('id', userId).eq('workspace_id', state.clientWorkspaceId).select('id').single();
+      if (error) throw error;
+      if (!request.active) return 'The workspace changed.';
+      if (section === 'setup') return null;
+      update(s => ({
+        ...s, profile: { ...value, name: value.name.trim() },
+        useProfileCurrency: 'currency' in fields || s.useProfileCurrency,
+        syncedSections: [...new Set([...(s.syncedSections ?? []), section])],
+      }));
+      return null;
+    } catch {
+      return 'Could not save your settings. Check your connection and retry.';
+    } finally {
+      request.saving = false;
+    }
+  };
+  const finishIntroduction: Context['finishIntroduction'] = async (mode, details) => {
+    const request = scope.current;
+    if (!ready || !userId || request.saving || !request.active) return 'Please wait and retry.';
+    if (details) {
+      const error = await saveProfile(details, 'setup');
+      if (error) return error;
+    }
+    try {
+      await checkpoint(userId, s => ({
+        ...s, mode, onboarded: true, introduction: undefined,
+        ...(details && { profile: details, useProfileCurrency: true,
+          syncedSections: [...new Set([...(s.syncedSections ?? []), 'setup'])] }),
+      }), () => request.active);
+      if (!request.active) return 'The workspace changed.';
+      return null;
+    } catch {
+      return 'Could not finish setup. Check your device storage and retry.';
+    }
   };
   const visible = ready ? state : initialWorkspace();
   return (
@@ -557,6 +609,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         update,
         change,
         saveProfile,
+        finishIntroduction,
         notice: notice.value,
         notify,
         retry: () => ready ? retrySave(n => n + 1) : retry(n => n + 1),

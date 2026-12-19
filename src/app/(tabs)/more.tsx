@@ -1,3 +1,4 @@
+import { usePalette } from '@/hooks/use-theme';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -18,6 +19,7 @@ import {
   layout,
 } from '@/components/ui/primitives';
 export default function More() {
+  const p = usePalette();
   const { state, profile, update, notify } = useWorkspace(),
     demo = state.mode === 'demo';
   const { user, signOut } = useAuth();
@@ -31,12 +33,12 @@ export default function More() {
     <Screen>
       <Header
         title="More"
-        eyebrow={demo ? 'Demo workspace' : 'Local workspace'}
+        eyebrow={demo ? 'Demo workspace' : 'Personal workspace'}
         subtitle="Your profile, business and preferences."
       />
       <Card>
         <View style={layout.row}>
-          <Avatar name={profile.name} size={54} />
+          <Avatar name={profile.name} size={60} />
           <View style={layout.flex}>
             <T variant="section">{profile.name || 'My profile'}</T>
             <T muted>{profile.title || 'Independent professional'}</T>
@@ -58,16 +60,18 @@ export default function More() {
           sub={profile.business || 'Billing contact and address'}
           onPress={() => settings('business')}
         />
+        <View style={{ marginLeft: 48, height: 1, backgroundColor: p.border }} />
         <Row
           icon="invoice"
           title="Invoice preferences"
           sub={profile.currency + ' · ' + profile.terms + '-day terms'}
           onPress={() => settings('invoicing')}
         />
+        <View style={{ marginLeft: 48, height: 1, backgroundColor: p.border }} />
         <Row
           icon="bell"
           title="Notification preferences"
-          sub="Local reminder settings"
+          sub="Device preferences only. Alerts are unavailable."
           onPress={() => settings('notifications')}
         />
       </Card>
@@ -85,8 +89,8 @@ export default function More() {
         <Section title={demo ? 'Demo workspace' : 'Personal workspace'} />
         <T muted>
           {demo
-            ? 'These sample records are saved separately from your own work.'
-            : 'Your personal records are saved on this device.'}
+            ? 'Demo records stay on this device, separate from personal work.'
+            : 'Personal business records sync to your account and are cached on this device.'}
         </T>
         <Button
           secondary
@@ -113,7 +117,7 @@ export default function More() {
       <Card>
         <Section title="Account" />
         {!!user?.email && <T muted variant="small">{user.email}</T>}
-        {!!signOutError && <T accessibilityRole="alert" color="#A24044" variant="small">{signOutError}</T>}
+        {!!signOutError && <T accessibilityRole="alert" color={p.danger} variant="small">{signOutError}</T>}
         <Button
           label="Sign out"
           danger

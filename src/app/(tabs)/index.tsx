@@ -51,7 +51,7 @@ export default function HomeScreen() {
         dot={records.activity.some((a) => a.at > records.seenAt)}
         onPress={() => router.push('/notifications')}
       />
-      <Tap onPress={() => router.push('/settings/profile')} label="Open profile">
+      <Tap onPress={() => router.push('/settings/profile')} label="Open profile" style={{ minHeight: 44, justifyContent: 'center' }}>
         <Avatar name={profile.name} />
       </Tap>
     </View>
@@ -91,7 +91,6 @@ export default function HomeScreen() {
         <Header
           eyebrow={now.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}
           title={greeting}
-          subtitle="Here’s how your business is doing."
         />
       </View>
       <WorkspaceLabel />
@@ -112,14 +111,14 @@ export default function HomeScreen() {
             <MetricCard
               label="Active projects"
               value={unavailable ? '—' : String(active.length)}
-              note="Currently in progress"
+              note={unavailable ? 'Unavailable' : 'In progress'}
               icon="project"
               tone="blue"
             />
             <MetricCard
               label="Active clients"
               value={unavailable ? '—' : String(new Set(active.map((v) => v.clientId).filter(Boolean)).size)}
-              note="With active projects"
+              note={unavailable ? 'Unavailable' : 'On active projects'}
               icon="client"
             />
             {width < 640 && (
@@ -132,7 +131,7 @@ export default function HomeScreen() {
                   ),
                   profile.currency,
                 )}
-                note="This calendar month"
+                note={expensesLoading || expensesError ? 'Unavailable' : 'This calendar month'}
                 icon="expense"
               />
             )}
