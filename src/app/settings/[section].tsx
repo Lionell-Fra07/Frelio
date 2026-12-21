@@ -1,3 +1,4 @@
+import { feedback } from '@/components/ui/feedback';
 import { usePalette } from '@/hooks/use-theme';
 import { ClientStatus } from '@/components/ClientStatus';
 import { useState } from 'react';
@@ -119,9 +120,10 @@ function SettingsSection({ section }: { section: string }) {
                   trackColor={{ false: p.border, true: p.teal }}
                   ios_backgroundColor={p.border}
                   value={state.preferences[key]}
-                  onValueChange={(v) =>
-                    update((s) => ({ ...s, preferences: { ...s.preferences, [key]: v } }))
-                  }
+                  onValueChange={(v) => {
+                    feedback('selection');
+                    update((s) => ({ ...s, preferences: { ...s.preferences, [key]: v } }));
+                  }}
                 />
               }
             />
@@ -142,7 +144,7 @@ function SettingsSection({ section }: { section: string }) {
     const message = await saveProfile(d, section);
     setSaving(false);
     if (message) return setFailure(message);
-    notify('Settings saved');
+    notify('Settings saved', 'saved');
     back('/more');
   };
   return (

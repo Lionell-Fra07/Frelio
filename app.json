@@ -33,7 +33,8 @@
           "imageWidth": 100
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

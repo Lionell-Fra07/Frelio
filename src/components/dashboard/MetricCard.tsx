@@ -1,4 +1,4 @@
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { ChangedValue } from '@/components/ui/motion';
 import { View, useWindowDimensions } from 'react-native';
 import { usePalette } from '@/hooks/use-theme';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -9,18 +9,22 @@ export function MetricCard({
   note,
   icon,
   tone = 'teal',
+  onPress,
 }: {
   label: string;
   value: string;
   note: string;
   icon: IconName;
-  tone?: 'teal' | 'amber' | 'blue';
+  tone?: 'teal' | 'amber' | 'blue' | 'rose';
+  onPress?: () => void;
 }) {
   const { width } = useWindowDimensions();
   const p = usePalette(),
-    bg = tone === 'teal' ? p.tint : tone === 'amber' ? p.sand : p.mist;
+    bg = tone === 'teal' ? p.tint : tone === 'amber' ? p.sand : tone === 'rose' ? p.rose : p.mist;
   return (
     <Card
+      onPress={onPress}
+      label={`${label}, ${value}, ${note}`}
       style={{
         flexGrow: 1,
         flexBasis: width < 640 ? '45%' : '22%',
@@ -33,19 +37,20 @@ export function MetricCard({
         <View
           style={{
             alignSelf: 'flex-start',
-            padding: 9,
+            padding: 8,
             marginBottom: 3,
             borderRadius: 13,
             backgroundColor: bg,
           }}
         >
-          <Icon name={icon} size={18} color={p[tone]} />
+          <Icon name={icon} size={18} color={tone === 'rose' ? p.danger : p[tone]} />
         </View>
+        {onPress && <Icon name="right" size={14} color={p.muted} />}
       </View>
       <T variant="small" muted>
         {label}
       </T>
-      <Animated.View key={value} entering={FadeIn.duration(170).reduceMotion(ReduceMotion.System)}>
+      <ChangedValue value={value}>
         <T
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -56,7 +61,7 @@ export function MetricCard({
         >
           {value}
         </T>
-      </Animated.View>
+      </ChangedValue>
       <T variant="small" muted style={{ fontSize: 12, lineHeight: 17 }}>
         {note}
       </T>

@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { Sheet } from '@/components/ui/fields';
+import { feedback } from '@/components/ui/feedback';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
@@ -8,11 +11,14 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { usePalette } from '@/hooks/use-theme';
 export function QuickActions() {
   const p = usePalette();
+  const [chooseProject, setChooseProject] = useState(false);
+  const { records, projectsLoading, projectsError } = useWorkspace();
   const actions: { kind: FormKind; label: string; icon: IconName }[] = [
     { kind: 'project', label: 'New project', icon: 'project' },
     { kind: 'invoice', label: 'Create invoice', icon: 'invoice' },
     { kind: 'client', label: 'Add client', icon: 'client' },
     { kind: 'expense', label: 'Add expense', icon: 'expense' },
+    { kind: 'task', label: 'Add task', icon: 'task' },
   ];
   return (
     <Card>
@@ -21,13 +27,22 @@ export function QuickActions() {
         {actions.map((v, i) => (
           <Tap
             key={v.kind}
-            onPress={() => edit(v.kind)}
+            disabled={v.kind === 'task' && (projectsLoading || !!projectsError)}
+            onPress={() => {
+              feedback('light');
+              if (v.kind !== 'task') return edit(v.kind);
+              if (records.projects.length === 1)
+                return edit('task', { projectId: records.projects[0].id });
+              setChooseProject(true);
+            }}
             style={{
               flexGrow: 1,
               flexBasis: '45%',
               backgroundColor: i === 0 ? p.tint : p.inset,
               borderRadius: 16,
-              minHeight: 86,
+              minHeight: v.kind === 'task' ? 50 : 78,
+              flexDirection: v.kind === 'task' ? 'row' : 'column',
+              alignItems: v.kind === 'task' ? 'center' : 'flex-start',
               padding: 12,
               gap: 9,
               justifyContent: 'center',
@@ -38,6 +53,35 @@ export function QuickActions() {
           </Tap>
         ))}
       </View>
+      {chooseProject && (
+        <Sheet title="Choose a project" close={() => setChooseProject(false)}>
+          {records.projects.length ? (
+            records.projects.map((project) => (
+              <Row
+                key={project.id}
+                title={project.name}
+                sub={project.status}
+                icon="project"
+                onPress={() => {
+                  setChooseProject(false);
+                  edit('task', { projectId: project.id });
+                }}
+              />
+            ))
+          ) : (
+            <Empty
+              icon="task"
+              title="Tasks live in projects"
+              body="Create a project first, then add your next task."
+              action="New project"
+              onPress={() => {
+                setChooseProject(false);
+                edit('project');
+              }}
+            />
+          )}
+        </Sheet>
+      )}
     </Card>
   );
 }
@@ -72,7 +116,10 @@ export function Upcoming({ all = false }: { all?: boolean }) {
                 backgroundColor: t.due < iso() ? p.rose : t.due === iso() ? p.sand : p.inset,
               }}
             >
-              <T color={t.due < iso() ? p.danger : t.due === iso() ? p.amber : p.muted} variant="micro">
+              <T
+                color={t.due < iso() ? p.danger : t.due === iso() ? p.amber : p.muted}
+                variant="micro"
+              >
                 {d.toLocaleDateString('en', { month: 'short' }).toUpperCase()}
               </T>
               <T variant="heading">{d.getDate()}</T>
@@ -122,14 +169,16 @@ export function WorkspaceLabel() {
           layout.row,
           {
             backgroundColor: p.tint,
-            paddingHorizontal: 10,
+            borderWidth: 1,
+            borderColor: p.teal + '28',
+            paddingHorizontal: 11,
             paddingVertical: 5,
             borderRadius: 20,
             gap: 6,
           },
         ]}
       >
-        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.teal }} />
+        <Icon name={state.mode === 'demo' ? 'layers' : 'business'} color={p.teal} size={14} />
         <T variant="small" color={p.teal}>
           {state.mode === 'demo' ? 'Demo workspace' : 'Personal workspace'}
         </T>
@@ -151,24 +200,26 @@ export function WorkspaceLabel() {
 }
 export function NoProjects() {
   const { records } = useWorkspace();
-  if (!records.clients.length && !records.projects.length) return (
-    <Empty
-      icon="client"
-      title="Start with a client"
-      body="Add a client to start a project and draft your first invoice."
-      action="Add client"
-      onPress={() => edit('client')}
-    />
-  );
-  if (records.projects.length) return (
-    <Empty
-      icon="project"
-      title="No active projects"
-      body="Find planned, on-hold and completed work in Projects."
-      action="View projects"
-      onPress={() => router.push('/projects')}
-    />
-  );
+  if (!records.clients.length && !records.projects.length)
+    return (
+      <Empty
+        icon="client"
+        title="Start with a client"
+        body="Add a client to start a project and draft your first invoice."
+        action="Add client"
+        onPress={() => edit('client')}
+      />
+    );
+  if (records.projects.length)
+    return (
+      <Empty
+        icon="project"
+        title="No active projects"
+        body="Find planned, on-hold and completed work in Projects."
+        action="View projects"
+        onPress={() => router.push('/projects')}
+      />
+    );
   if (records.clients.length === 1) {
     const client = records.clients[0];
     return (

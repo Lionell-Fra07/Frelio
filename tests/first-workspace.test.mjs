@@ -96,7 +96,11 @@ test('new personal account resumes setup, creates linked work and retains prefer
   await ui.go('settings');
   await ui.press('Default currency', 'USD');
   await ui.press('Save changes');
-  await ui.go('more');
+  await ui.go('dashboard');
+  await ui.press('Profile and settings');
+  assert.equal(ui.route, 'more');
+  assert.equal(ui.heading, 'Profile & settings');
+  assert.ok(ui.actions['Edit profile'] && ui.actions['Sign out']);
   await ui.press('Dark');
   await ui.press('Explore demo workspace');
   assert.equal(ui.ctx.records.clients.length, 0);

@@ -38,15 +38,23 @@ const paths = {
   business: 'M3 8h18v13H3Zm5 0V4h8v4M3 13q9 5 18 0',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-10-1v5m0-9v1',
   grid: 'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z',
+  sparkle: 'M10 3c.8 6.1 2.9 8.2 9 9-6.1.8-8.2 2.9-9 9-.8-6.1-2.9-8.2-9-9 6.1-.8 8.2-2.9 9-9ZM19 1v6m-3-3h6m-2 12v5m-2.5-2.5h5',
+  chat: 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2M8 9h9M8 13h5',
+  copy: 'M9 9h11v12H9zM15 6V3H3v12h3',
+  refresh: 'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
+  send: 'M12 20V4M5 11l7-7 7 7',
+  latest: 'M12 4v16m-7-7 7 7 7-7',
   swap: 'M3 8h17l-4-4m5 12H4l4 4',
 } as const;
 export type IconName = keyof typeof paths;
 export function Icon({
   name,
+  filled = false,
   size = sizes.icon,
   color,
 }: {
   name: IconName;
+  filled?: boolean;
   size?: number;
   color?: string;
 }) {
@@ -55,7 +63,7 @@ export function Icon({
     <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <Path
         d={paths[name]}
-        fill="none"
+        fill={filled ? color ?? p.ink : 'none'}
         stroke={color ?? p.ink}
         strokeWidth={size < 18 ? 1.95 : 1.75}
         strokeLinejoin="round"

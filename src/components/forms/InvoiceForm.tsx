@@ -1,3 +1,4 @@
+import { ChangedValue } from '@/components/ui/motion';
 import { uuid } from 'expo';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -278,7 +279,9 @@ export function InvoiceForm({
         <Row title="Tax" end={<T>{money(summary.tax, d.currency)}</T>} />
         <Row
           title={'Total · ' + d.currency}
-          end={<T variant="section">{money(summary.total, d.currency)}</T>}
+          end={<ChangedValue value={money(summary.total, d.currency)}>
+            <T variant="section">{money(summary.total, d.currency)}</T>
+          </ChangedValue>}
         />
         {errors.total && <T>{errors.total}</T>}
       </Card>

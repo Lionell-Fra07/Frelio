@@ -1,6 +1,11 @@
+import { useMotionPreference } from '@/hooks/use-motion-preference';
+import { BlurView } from 'expo-blur';
+import { useSolidSurface } from '@/hooks/use-solid-surface';
 import { useState, type ReactNode } from 'react';
 import {
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Modal,
   Pressable,
   ScrollView,
@@ -10,12 +15,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { motion, radii, sizes } from '@/constants/theme';
-import Animated, { FadeInDown, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
-import { usePalette } from '@/hooks/use-theme';
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { useDarkMode, usePalette } from '@/hooks/use-theme';
+import { feedback } from './feedback';
+import { appear, rise } from './motion';
 import { Icon } from './Icon';
 import { Button, IconButton, T, Tap, layout } from './primitives';
 import { dateLabel, iso, validDate } from '@/services/ledger';
 
+const FocusInput = Animated.createAnimatedComponent(TextInput);
 const enter = FadeInDown.duration(motion.quick).reduceMotion(ReduceMotion.System);
 
 function Validation({ error }: { error?: string }) {
@@ -37,10 +45,13 @@ export function Field({
 }: TextInputProps & { label: string; error?: string }) {
   const p = usePalette();
   const [focused, focus] = useState(false);
+  const reduced = useMotionPreference();
   return (
     <View style={{ gap: 6 }}>
-      <T variant="label">{label}</T>
-      <TextInput
+      <T color={error ? p.danger : focused ? p.teal : p.ink} variant="label">
+        {label}
+      </T>
+      <FocusInput
         accessibilityLabel={label}
         placeholderTextColor={p.muted}
         selectionColor={p.teal}
@@ -53,30 +64,37 @@ export function Field({
           focus(false);
           props.onBlur?.(event);
         }}
-        style={{
-          borderWidth: 1,
-          borderColor: error ? p.danger : focused ? p.teal : p.border,
-          boxShadow: focused
-            ? [
-                {
-                  offsetX: 0,
-                  offsetY: 0,
-                  blurRadius: 0,
-                  spreadDistance: 3,
-                  color: (error ? p.danger : p.teal) + '20',
-                },
-              ]
-            : undefined,
-          borderRadius: radii.field,
-          minHeight: props.multiline ? 108 : sizes.control,
-          paddingHorizontal: 13,
-          paddingVertical: 11,
-          backgroundColor: p.surface,
-          color: p.ink,
-          fontFamily: 'DMRegular',
-          fontSize: 16,
-          textAlignVertical: props.multiline ? 'top' : 'center',
-        }}
+        style={[
+          !reduced && {
+            transitionProperty: ['borderColor', 'backgroundColor', 'boxShadow'],
+            transitionDuration: motion.quick,
+          },
+          {
+            borderWidth: 1,
+            borderColor: error ? p.danger : focused ? p.teal : p.border,
+            boxShadow: focused
+              ? [
+                  {
+                    offsetX: 0,
+                    offsetY: 0,
+                    blurRadius: 0,
+                    spreadDistance: 3,
+                    color: (error ? p.danger : p.teal) + '20',
+                  },
+                ]
+              : undefined,
+            borderRadius: radii.field,
+            minHeight: props.multiline ? 108 : sizes.control,
+            paddingHorizontal: 13,
+            paddingVertical: 11,
+            backgroundColor: p.surface,
+            color: p.ink,
+            fontFamily: 'DMRegular',
+            fontSize: 16,
+            textAlignVertical: props.multiline ? 'top' : 'center',
+          },
+          props.style,
+        ]}
       />
       <Validation error={error} />
     </View>
@@ -93,12 +111,17 @@ export function Search({
 }) {
   const p = usePalette();
   const [focused, focus] = useState(false);
+  const reduced = useMotionPreference();
   return (
-    <View
+    <Animated.View
       style={[
         layout.row,
+        !reduced && {
+          transitionProperty: ['borderColor', 'backgroundColor'],
+          transitionDuration: motion.quick,
+        },
         {
-          backgroundColor: p.surface,
+          backgroundColor: focused ? p.tint : p.surface,
           borderColor: focused ? p.teal : p.border,
           borderWidth: 1,
           borderRadius: radii.field,
@@ -106,7 +129,7 @@ export function Search({
         },
       ]}
     >
-      <Icon name="search" color={p.muted} size={18} />
+      <Icon name="search" color={focused ? p.teal : p.muted} size={18} />
       <TextInput
         accessibilityLabel={placeholder}
         placeholder={placeholder}
@@ -135,7 +158,7 @@ export function Search({
           <Icon name="close" size={16} />
         </Tap>
       )}
-    </View>
+    </Animated.View>
   );
 }
 export function Sheet({
@@ -148,24 +171,35 @@ export function Sheet({
   children: ReactNode;
 }) {
   const p = usePalette(),
-    reduced = useReducedMotion();
+    dark = useDarkMode(),
+    solid = useSolidSurface(),
+    reduced = useMotionPreference();
   return (
     <Modal transparent visible onRequestClose={close} animationType={reduced ? 'none' : 'fade'}>
-      <View
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
           justifyContent: 'flex-end',
           alignItems: 'center',
-          backgroundColor: p.scrim,
         }}
       >
+        {Platform.OS === 'ios' && !solid && (
+          <BlurView
+            pointerEvents="none"
+            style={{ position: 'absolute', inset: 0 }}
+            intensity={22}
+            tint={dark ? 'dark' : 'light'}
+          />
+        )}
         <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Dismiss dialog"
           onPress={close}
-          style={{ position: 'absolute', inset: 0 }}
+          style={{ position: 'absolute', inset: 0, backgroundColor: p.scrim }}
         />
         <Animated.View
-          entering={reduced ? undefined : enter}
+          entering={reduced ? undefined : rise}
           style={{ width: '100%', maxWidth: 540, maxHeight: '88%' }}
         >
           <SafeAreaView
@@ -195,6 +229,7 @@ export function Sheet({
               <IconButton icon="close" label="Close dialog" onPress={close} />
             </View>
             <ScrollView
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ gap: 10, paddingBottom: 16 }}
             >
@@ -202,7 +237,7 @@ export function Sheet({
             </ScrollView>
           </SafeAreaView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -253,6 +288,7 @@ export function Select({
               key={o.id}
               selected={value === o.id}
               onPress={() => {
+                if (value !== o.id) feedback('selection');
                 onChange(o.id);
                 setOpen(false);
               }}
@@ -333,7 +369,11 @@ export function DateField({
               onPress={() => setMonth(new Date(first.getFullYear(), first.getMonth() + 1, 1))}
             />
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <Animated.View
+            entering={appear}
+            key={first.getTime()}
+            style={{ flexDirection: 'row', flexWrap: 'wrap' }}
+          >
             {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
               <T
                 key={'day' + i}
@@ -354,6 +394,7 @@ export function DateField({
                   label={dateLabel(date)}
                   selected={date === value}
                   onPress={() => {
+                    feedback('selection');
                     onChange(date);
                     setMonth(null);
                   }}
@@ -372,10 +413,11 @@ export function DateField({
                 </Tap>
               );
             })}
-          </View>
+          </Animated.View>
           <Button
             label="Today"
             onPress={() => {
+              feedback('selection');
               onChange(iso());
               setMonth(null);
             }}
@@ -407,7 +449,15 @@ export function Confirm({
   return (
     <Sheet title={title} close={close}>
       <T muted>{body}</T>
-      <Button danger label="Delete" icon="trash" onPress={onConfirm} />
+      <Button
+        danger
+        label="Delete"
+        icon="trash"
+        onPress={() => {
+          feedback('confirm');
+          onConfirm();
+        }}
+      />
       <Button secondary label="Cancel" onPress={close} />
     </Sheet>
   );

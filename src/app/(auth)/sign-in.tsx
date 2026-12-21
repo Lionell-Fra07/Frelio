@@ -1,3 +1,4 @@
+import { SocialLogin } from '@/components/auth/SocialLogin';
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { Button, T, Tap, layout } from '@/components/ui/primitives';
@@ -13,8 +14,9 @@ export default function SignIn() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [socialBusy, setSocialBusy] = useState(false);
   const submit = async () => {
-    if (loading) return;
+    if (loading || socialBusy) return;
     setError('');
     if (!configured) {
       setError('Authentication is not configured for this build.');
@@ -29,7 +31,12 @@ export default function SignIn() {
     }
   };
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to continue to your Frelio workspace.">
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to your workspace."
+      footer={<AuthFooter prompt="New to Frelio?" action="Create an account" onPress={() => router.push('/sign-up' as Href)} />}
+    >
+      <SocialLogin disabled={loading} setBusy={setSocialBusy} setError={setError} />
       <Field
         label="Email address"
         value={email}
@@ -63,17 +70,16 @@ export default function SignIn() {
           </T>
         </Tap>
       )}
-      <Button label="Sign in" onPress={submit} loading={loading} disabled={loading} />
+      <Button label="Sign in" onPress={submit} loading={loading} disabled={loading || socialBusy} />
       <Tap
         label="Forgot password"
         onPress={() => router.push('/forgot-password' as Href)}
-        style={[layout.row, { justifyContent: 'center', paddingVertical: 6 }]}
+        style={[layout.row, { justifyContent: 'center', minHeight: 44, marginTop: -8 }]}
       >
         <T color={p.teal} variant="label">
           Forgot password?
         </T>
       </Tap>
-      <AuthFooter prompt="New to Frelio?" action="Create an account" onPress={() => router.push('/sign-up' as Href)} />
     </AuthShell>
   );
 }

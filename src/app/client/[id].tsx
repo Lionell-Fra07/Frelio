@@ -1,3 +1,6 @@
+import Animated from 'react-native-reanimated';
+import { appear, reflow } from '@/components/ui/motion';
+import { feedback } from '@/components/ui/feedback';
 import { InvoiceStatus } from '@/components/InvoiceStatus';
 import { ProjectStatus } from '@/components/ProjectStatus';
 import { ClientStatus } from '@/components/ClientStatus';
@@ -25,6 +28,7 @@ import { Confirm } from '@/components/ui/fields';
 export default function ClientDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
     { records, invoicesLoading, invoicesError, mutateClient, notify, clientsLoading, clientsError, projectsLoading, projectsError } = useWorkspace(),
+    [showContact, setShowContact] = useState(true),
     [deleting, setDeleting] = useState(false),
     [failure, setFailure] = useState(''),
     [remove, setRemove] = useState(false);
@@ -58,11 +62,14 @@ export default function ClientDetail() {
         <Button label="Edit client" icon="edit" secondary onPress={() => edit('client', { id })} />
       </View>
       <Card>
-        <Section title="Contact details" />
+        <Section title="Contact details" action={showContact ? 'Hide' : 'Show'}
+          onPress={() => { feedback('selection'); setShowContact(!showContact); }} />
+        {showContact && <Animated.View entering={appear} layout={reflow} style={layout.stack}>
         {!!c.email && <Row icon="mail" title="Email" sub={c.email} />}
         {!!c.phone && <Row icon="phone" title="Phone" sub={c.phone} />}
         {!!c.address && <Row title="Location" sub={c.address} />}
         <Row title="Notes" sub={c.notes || 'No notes yet.'} />
+        </Animated.View>}
       </Card>
       <Card>
         <Section title="Billing summary" />

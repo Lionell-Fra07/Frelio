@@ -1,4 +1,8 @@
-# Phase 3 database regression tests
+# Database regression tests
+
+AI Phase 01 adds [suite 006](006_ai_foundation.sql) with 18 assertions for RLS, privileges, quota reservations, failures, month rollover and account deletion. [Suite 007](007_ai_conversations.sql) adds 16 Phase 02 assertions for bounded context, permissions, snapshots and erasure without quota refunds. [Suite 008](008_workspace_intelligence.sql) adds 13 checks for tool grants, direct reporting, isolation and entitlement configuration. All eight suites have 201 assertions. See the [Phase 02 guide](../../docs/AI_PHASE_02.md#verification) for the current commands.
+
+## Phase 3 database regression tests
 
 Run the [local commands](../README.md) from the repository root with Docker and CLI 3.6.0. Use a disposable local stack or an isolated rehearsal copy with no business records. Existing provisioned accounts are supported. Suites 002 and 004 scope setup and cascade counts to their fixtures. They use synthetic records and roll back each transaction. Never point them at a hosted database.
 

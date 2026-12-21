@@ -1,6 +1,10 @@
+import { ChangedValue, rise } from '@/components/ui/motion';
+import { feedback } from '@/components/ui/feedback';
+import { EmptyArt } from '@/components/ui/EmptyArt';
+import { motion } from '@/constants/theme';
 import { useId, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import Svg, { Defs, LinearGradient, Stop, Path, Circle, Line } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Stop, Rect, Path, Circle, Line } from 'react-native-svg';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useWorkspace } from '@/services/workspace';
 import { series, money, periods, type Period } from '@/services/ledger';
@@ -24,6 +28,8 @@ export function RevenueChart({
     [records, profile.currency, period],
   );
   const gradient = useId().replace(/[^a-zA-Z0-9]/g, '') + 'fill';
+  const chartKey =
+    period + data.map((v) => [v.from, v.income, expenses ? v.expense : ''].join('/')).join('|');
   const total = data.reduce((sum, v) => sum + v.income, 0);
   const peak = Math.max(...data.map((v) => Math.max(v.income, expenses ? v.expense : 0)), 1);
   const closed = series(records, profile.currency, '3 months').slice(0, 2);
@@ -67,8 +73,37 @@ export function RevenueChart({
         overflow: 'hidden',
       }}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', right: -80, top: -130,
-        width: 296, height: 296, borderRadius: 148, borderWidth: 40, borderColor: '#FFFFFF06' }} />
+      <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 360 280"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          <Defs>
+            <LinearGradient id={gradient + 'base'} x1="0" y1="0" x2="1" y2="0.85">
+              <Stop offset="0" stopColor="#102839" />
+              <Stop offset=".55" stopColor="#153947" />
+              <Stop offset="1" stopColor="#14514F" />
+            </LinearGradient>
+            <LinearGradient id={gradient + 'light'} x1="0" y1="1" x2="1" y2="0">
+              <Stop offset="0" stopColor="#87FBD4" stopOpacity="0" />
+              <Stop offset="1" stopColor="#87FBD4" stopOpacity=".14" />
+            </LinearGradient>
+          </Defs>
+          <Rect width="360" height="280" fill={'url(#' + gradient + 'base)'} />
+          {[0, 24, 48].map((offset) => (
+            <Path
+              key={offset}
+              d={`M110 0 Q240 ${50 + offset} 360 ${175 + offset} V0Z`}
+              fill={'url(#' + gradient + 'light)'}
+              stroke="#B3FFED"
+              strokeOpacity=".09"
+            />
+          ))}
+        </Svg>
+      </View>
       <View style={[layout.between, { flexWrap: 'wrap' }]}>
         <View style={[layout.row, { gap: 7 }]}>
           <Icon name="chart" size={16} color="#8FDDBF" />
@@ -85,7 +120,8 @@ export function RevenueChart({
               minHeight: 44,
               paddingHorizontal: 12,
               borderWidth: 1,
-              borderColor: '#49616C',
+              borderColor: '#FFFFFF47',
+              backgroundColor: '#09283950',
               borderRadius: 12,
               gap: 7,
             },
@@ -98,9 +134,11 @@ export function RevenueChart({
         </Tap>
       </View>
       <View style={[layout.between, { flexWrap: 'wrap' }]}>
-        <Animated.View key={total} entering={FadeIn.duration(185).reduceMotion(ReduceMotion.System)} style={{ maxWidth: '100%' }}>
+        <ChangedValue value={money(total, profile.currency)}>
           <T
-            adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.55}
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            minimumFontScale={0.55}
             color="#FFFFFF"
             variant="value"
             style={{ fontSize: 40, lineHeight: 49, letterSpacing: -1.7 }}
@@ -110,7 +148,7 @@ export function RevenueChart({
           <T color="#B9CECF" variant="small">
             Paid income · {profile.currency}
           </T>
-        </Animated.View>
+        </ChangedValue>
         {change !== null && (
           <View
             style={{
@@ -131,7 +169,8 @@ export function RevenueChart({
       {data.some((v) => v.income > 0 || (expenses && v.expense > 0)) ? (
         <>
           <Animated.View
-            entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}
+            key={chartKey}
+            entering={FadeIn.duration(motion.reveal).reduceMotion(ReduceMotion.System)}
             accessible
             accessibilityLabel={data
               .map(
@@ -179,7 +218,8 @@ export function RevenueChart({
                   d={line('income')}
                   fill="none"
                   stroke="#8BE7C2"
-                  strokeLinecap="round" strokeWidth={3}
+                  strokeLinecap="round"
+                  strokeWidth={3}
                   vectorEffect="non-scaling-stroke"
                 />
                 {expenses && (
@@ -221,15 +261,25 @@ export function RevenueChart({
           )}
         </>
       ) : (
-        <View style={{ paddingVertical: 22, gap: 4 }}>
-          <T variant="heading" color="#E8F5F0">
-            {expenses ? 'No transactions in this period' : 'No income in this period'}
-          </T>
-          <T variant="small" color="#B9CECF">
-            {expenses ? 'Paid invoices and recorded expenses' : 'Paid invoices'} in{' '}
-            {profile.currency} will appear here.
-          </T>
-        </View>
+        <Animated.View
+          key={period}
+          entering={rise}
+          style={[
+            layout.row,
+            { paddingTop: 15, paddingBottom: 6, borderTopWidth: 1, borderColor: '#FFFFFF24' },
+          ]}
+        >
+          <EmptyArt icon="chart" size={72} inverted />
+          <View style={[layout.flex, { gap: 4 }]}>
+            <T variant="heading" color="#E8F5F0">
+              {expenses ? 'No transactions in this period' : 'No income in this period'}
+            </T>
+            <T variant="small" color="#B9CECF">
+              {expenses ? 'Paid invoices and recorded expenses' : 'Paid invoices'} in{' '}
+              {profile.currency} will appear here.
+            </T>
+          </View>
+        </Animated.View>
       )}
       {open && (
         <Sheet title="Chart period" close={() => setOpen(false)}>
@@ -239,6 +289,7 @@ export function RevenueChart({
               title={v}
               end={period === v ? <Icon name="check" /> : undefined}
               onPress={() => {
+                if (period !== v) feedback('selection');
                 setPeriod(v);
                 setOpen(false);
               }}

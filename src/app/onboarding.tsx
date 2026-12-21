@@ -119,7 +119,7 @@ export default function Onboarding() {
     setSaving(false);
     if (message) return setFailure(message);
     router.replace('/');
-    if (!skip) notify('Workspace ready');
+    if (!skip) notify('Workspace ready', 'saved');
   };
   if (clientsLoading || clientsError) return <ClientStatus detail />;
   return (

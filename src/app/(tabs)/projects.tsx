@@ -28,35 +28,50 @@ export default function Projects() {
           <Header
             eyebrow={state.mode === 'demo' ? 'Demo workspace' : 'My workspace'}
             title="Projects"
-            subtitle={unavailable ? undefined :
-              records.projects.length +
-              (records.projects.length === 1 ? ' project' : ' projects') +
-              ' in your workspace'
+            subtitle={
+              unavailable
+                ? undefined
+                : records.projects.length +
+                  (records.projects.length === 1 ? ' project' : ' projects') +
+                  ' in your workspace'
             }
           />
-          <Button icon="plus" label="New project" disabled={unavailable} onPress={() => edit('project')} />
-          <Search value={q} onChange={setQ} placeholder="Search projects or clients" />
-          <Choices value={filter} options={['All', ...statuses]} onChange={setFilter} />
+          {(unavailable || records.projects.length > 0) && (
+            <>
+              <Button
+                icon="plus"
+                label="New project"
+                disabled={unavailable}
+                onPress={() => edit('project')}
+              />
+              <Search value={q} onChange={setQ} placeholder="Search projects or clients" />
+              <Choices value={filter} options={['All', ...statuses]} onChange={setFilter} />
+            </>
+          )}
         </>
       }
       render={(v) => <ProjectCard project={v} />}
-      empty={unavailable ? <ProjectStatus /> :
-        <Empty
-          icon="project"
-          title={records.projects.length ? 'No matching projects' : 'No projects yet'}
-          body={
-            records.projects.length
-              ? 'Try another name or status.'
-              : 'Create a project to organize tasks and deadlines.'
-          }
-          action={records.projects.length ? 'Clear filters' : 'New project'}
-          onPress={() => {
-            if (records.projects.length) {
-              setQ('');
-              setFilter('All');
-            } else edit('project');
-          }}
-        />
+      empty={
+        unavailable ? (
+          <ProjectStatus />
+        ) : (
+          <Empty
+            icon="project"
+            title={records.projects.length ? 'No matching projects' : 'No projects yet'}
+            body={
+              records.projects.length
+                ? 'Try another name or status.'
+                : 'Give your work a home for tasks, milestones and deadlines.'
+            }
+            action={records.projects.length ? 'Clear filters' : 'New project'}
+            onPress={() => {
+              if (records.projects.length) {
+                setQ('');
+                setFilter('All');
+              } else edit('project');
+            }}
+          />
+        )
       }
     />
   );

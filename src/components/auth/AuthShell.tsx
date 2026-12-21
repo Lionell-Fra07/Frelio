@@ -1,8 +1,9 @@
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { rise, appear } from '@/components/ui/motion';
+import Animated from 'react-native-reanimated';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Wordmark } from '@/components/navigation/WorkspaceNav';
-import { Card, Header, Screen, T, Tap, layout } from '@/components/ui/primitives';
+import { Card, Screen, T, Tap, layout } from '@/components/ui/primitives';
 import { usePalette } from '@/hooks/use-theme';
 
 export function AuthShell({
@@ -19,17 +20,23 @@ export function AuthShell({
   const p = usePalette();
   return (
     <Screen detail>
-      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', overflow: 'hidden',
-        paddingVertical: 24, alignItems: 'center', backgroundColor: p.brand, borderRadius: 24 }}>
-        <View style={{ position: 'absolute', width: 190, height: 190, borderRadius: 95, borderWidth: 27,
-          borderColor: p.mint + '14', top: -80, right: -46 }} />
-        <Wordmark dark />
-      </View>
-      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', gap: 20 }}>
-        <Header title={title} subtitle={subtitle} />
-        <Card style={{ gap: 16 }}>{children}</Card>
+      <Animated.View entering={appear} style={{ width: '100%', maxWidth: 500, alignSelf: 'center', gap: 14 }}>
+        <View style={{ overflow: 'hidden', padding: 20, gap: 18, backgroundColor: p.brand, borderRadius: 24 }}>
+          {[164, 222, 280].map(size => (
+            <View key={size} pointerEvents="none" style={{
+              position: 'absolute', width: size, height: size, borderRadius: size / 2,
+              borderWidth: 18, borderColor: p.mint + '12', right: 18 - size / 2, top: 6 - size / 2,
+            }} />
+          ))}
+          <Wordmark dark />
+          <View style={{ gap: 4 }}>
+            <T accessibilityRole="header" variant="title" color="#F3FAF7">{title}</T>
+            <T color="#C6E2DC">{subtitle}</T>
+          </View>
+        </View>
+        <Card style={{ gap: 14, padding: 18 }}>{children}</Card>
         {footer}
-      </View>
+      </Animated.View>
     </Screen>
   );
 }
@@ -38,7 +45,7 @@ export function AuthMessage({ message, success = false }: { message?: string; su
   const p = usePalette();
   if (!message) return null;
   return (
-    <Animated.View entering={FadeInDown.duration(170).reduceMotion(ReduceMotion.System)}
+    <Animated.View entering={rise}
       accessibilityRole="alert"
       style={{
         backgroundColor: success ? p.tint : p.rose,

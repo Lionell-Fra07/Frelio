@@ -93,6 +93,11 @@ select is((select count(*) from public.invoices i join public.invoice_items it o
   1::bigint, 'Auth deletion starts with a fully populated linked graph');
 
 reset role;
+-- Remember child keys before deletion so unrelated development data is never counted.
+create temporary table fixture_projects on commit drop as
+select id from public.projects where workspace_id in (select id from fixture_workspaces);
+create temporary table fixture_invoices on commit drop as
+select id from public.invoices where workspace_id in (select id from fixture_workspaces);
 select lives_ok($$delete from auth.users where id = '00000000-0000-0000-0000-0000000000c1'$$,
                 'hard deletion of a populated Auth user succeeds');
 select is((select count(*) from auth.users where id = '00000000-0000-0000-0000-0000000000c1'), 0::bigint, 'Auth row removed');
@@ -105,11 +110,16 @@ select is((select count(*) from public.workspace_preferences where workspace_id 
 select is((select count(*) from public.clients where name = 'Survivor' and workspace_id =
   (select id from public.workspaces where owner_id = '00000000-0000-0000-0000-0000000000d1')),
   1::bigint, 'unrelated owner and client survive');
-select is((select count(*) from public.clients) + (select count(*) from public.projects)
-  + (select count(*) from public.tasks) + (select count(*) from public.project_milestones)
-  + (select count(*) from public.invoices) + (select count(*) from public.invoice_items)
-  + (select count(*) from public.expenses) + (select count(*) from public.activity_events),
-  1::bigint, 'all business records except the survivor client are removed');
+select is(
+    (select count(*) from public.clients where workspace_id in (select id from fixture_workspaces))
+  + (select count(*) from public.projects where workspace_id in (select id from fixture_workspaces))
+  + (select count(*) from public.tasks where project_id in (select id from fixture_projects))
+  + (select count(*) from public.project_milestones where project_id in (select id from fixture_projects))
+  + (select count(*) from public.invoices where workspace_id in (select id from fixture_workspaces))
+  + (select count(*) from public.invoice_items where invoice_id in (select id from fixture_invoices))
+  + (select count(*) from public.expenses where workspace_id in (select id from fixture_workspaces))
+  + (select count(*) from public.activity_events where workspace_id in (select id from fixture_workspaces)),
+  1::bigint, 'all fixture business records except the survivor client are removed');
 
 select * from finish();
 rollback;

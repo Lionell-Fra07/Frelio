@@ -1,3 +1,4 @@
+import { feedback } from '@/components/ui/feedback';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useState } from 'react';
@@ -53,7 +54,11 @@ export function useDraft<T extends object>(initial: T) {
     setDraft((s) => ({ ...s, [key]: value }));
     setErrors((e) => ({ ...e, [key]: '' }));
   }
-  return { draft, field, errors, setErrors };
+  function validate(next: Record<string, string>) {
+    if (Object.values(next).some(Boolean)) feedback('warning');
+    setErrors(next);
+  }
+  return { draft, field, errors, setErrors: validate };
 }
 export const emailOK = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 export function decimal(v: string, places = 2) {

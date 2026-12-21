@@ -74,6 +74,8 @@ async function app(t, { path = '/sign-in', initial = launch, link = launch, os =
   Stack.Protected = () => null;
   const modules = {
     react: React, 'react/jsx-runtime': jsx,
+    '@/hooks/use-motion-preference': { MotionProvider: ({ children }) => children, useMotionPreference: () => false },
+    'react-native-gesture-handler': { GestureHandlerRootView: ({ children }) => children },
     'react-native': {
       Platform: { OS: os }, View: ({ children }) => children,
       AppState: {

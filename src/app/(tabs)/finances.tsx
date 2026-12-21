@@ -31,7 +31,17 @@ import { RevenueChart } from '@/components/dashboard/RevenueChart';
 import { MetricCard } from '@/components/dashboard/MetricCard';
 import { InvoiceCard, ExpenseCard } from '@/components/records/FinanceRows';
 export default function Finances() {
-  const { records, retryExpenseImport, retryInvoiceImport, expensesLoading, expensesError, invoicesLoading, invoicesError, profile, state } = useWorkspace(),
+  const {
+      records,
+      retryExpenseImport,
+      retryInvoiceImport,
+      expensesLoading,
+      expensesError,
+      invoicesLoading,
+      invoicesError,
+      profile,
+      state,
+    } = useWorkspace(),
     [tab, setTab] = useState('Overview'),
     [period, setPeriod] = useState<Period>('6 months');
   const [fromOverdueInsight, setFromOverdueInsight] = useState(false);
@@ -54,27 +64,35 @@ export default function Finances() {
         subtitle="Income, invoices and business spending."
       />
       <Choices options={['Overview', 'Invoices', 'Expenses']} value={tab} onChange={changeTab} />
-      {state.mode === 'personal' && tab !== 'Invoices' && !expensesLoading && !!state.expenseReview?.length && (
-        <Card>
-          <T>Device expenses excluded from totals pending review</T>
-          {state.expenseReview.map(({ expense, reason }, index) => (
-            <T key={index}>{expense.date} · {expense.name} · {expense.currency} {expense.amount} · {reason}</T>
-          ))}
-          {state.expenseReview.some(r => r.unresolvedProject) && (
-            <Button secondary label="Retry expense import" onPress={retryExpenseImport} />
-          )}
-        </Card>
-      )}
-      {state.mode === 'personal' && !invoicesLoading && !!state.invoiceReview?.length && tab !== 'Expenses' && (
-        <Card>
-          <T variant="heading">Local invoices awaiting review</T>
-          <T muted>These copies are saved on this device and excluded from totals.</T>
-          {state.invoiceReview.map(({ invoice, reason }, index) => (
-            <Row key={index} title={invoice.number} sub={reason} />
-          ))}
-          <Button secondary label="Retry invoice import" onPress={retryInvoiceImport} />
-        </Card>
-      )}
+      {state.mode === 'personal' &&
+        tab !== 'Invoices' &&
+        !expensesLoading &&
+        !!state.expenseReview?.length && (
+          <Card>
+            <T>Device expenses excluded from totals pending review</T>
+            {state.expenseReview.map(({ expense, reason }, index) => (
+              <T key={index}>
+                {expense.date} · {expense.name} · {expense.currency} {expense.amount} · {reason}
+              </T>
+            ))}
+            {state.expenseReview.some((r) => r.unresolvedProject) && (
+              <Button secondary label="Retry expense import" onPress={retryExpenseImport} />
+            )}
+          </Card>
+        )}
+      {state.mode === 'personal' &&
+        !invoicesLoading &&
+        !!state.invoiceReview?.length &&
+        tab !== 'Expenses' && (
+          <Card>
+            <T variant="heading">Local invoices awaiting review</T>
+            <T muted>These copies are saved on this device and excluded from totals.</T>
+            {state.invoiceReview.map(({ invoice, reason }, index) => (
+              <Row key={index} title={invoice.number} sub={reason} />
+            ))}
+            <Button secondary label="Retry invoice import" onPress={retryInvoiceImport} />
+          </Card>
+        )}
     </>
   );
   const clear = () => {
@@ -85,9 +103,19 @@ export default function Finances() {
   const hasExpenses = !expensesLoading && !expensesError;
   const hasInvoices = !invoicesLoading && !invoicesError;
   if (tab === 'Expenses' && !hasExpenses)
-    return <Screen>{header}<ExpenseStatus /></Screen>;
+    return (
+      <Screen refresh>
+        {header}
+        <ExpenseStatus />
+      </Screen>
+    );
   if (tab === 'Invoices' && !hasInvoices)
-    return <Screen>{header}<InvoiceStatus /></Screen>;
+    return (
+      <Screen refresh>
+        {header}
+        <InvoiceStatus />
+      </Screen>
+    );
   if (tab === 'Invoices') {
     const visible = invoices
       .filter(
@@ -106,16 +134,20 @@ export default function Finances() {
         header={
           <>
             {header}
-            <Button icon="plus" label="Create invoice" onPress={() => edit('invoice')} />
-            <Search value={q} onChange={setQ} placeholder="Search invoice number or client" />
-            <Choices
-              options={['All', 'Draft', 'Sent', 'Paid', 'Overdue']}
-              value={filter}
-              onChange={value => {
-                setFromOverdueInsight(false);
-                setFilter(value);
-              }}
-            />
+            {!!invoices.length && (
+              <>
+                <Button icon="plus" label="Create invoice" onPress={() => edit('invoice')} />
+                <Search value={q} onChange={setQ} placeholder="Search invoice number or client" />
+                <Choices
+                  options={['All', 'Draft', 'Sent', 'Paid', 'Overdue']}
+                  value={filter}
+                  onChange={(value) => {
+                    setFromOverdueInsight(false);
+                    setFilter(value);
+                  }}
+                />
+              </>
+            )}
             {fromOverdueInsight && <T muted>Showing overdue invoices in {currency}.</T>}
           </>
         }
@@ -124,7 +156,11 @@ export default function Finances() {
           <Empty
             icon="invoice"
             title={invoices.length ? 'No matching invoices' : 'No invoices yet'}
-            body="Create an invoice or adjust your search."
+            body={
+              invoices.length
+                ? 'Try a different client or status.'
+                : 'Draft your first invoice and follow it through to payment.'
+            }
             action={invoices.length ? 'Clear filters' : 'Create invoice'}
             onPress={() => (invoices.length ? clear() : edit('invoice'))}
           />
@@ -146,9 +182,13 @@ export default function Finances() {
         header={
           <>
             {header}
-            <Button icon="plus" label="Add expense" onPress={() => edit('expense')} />
-            <Search value={q} onChange={setQ} placeholder="Search expenses" />
-            <Choices options={['All', ...categories]} value={filter} onChange={setFilter} />
+            {!!expenses.length && (
+              <>
+                <Button icon="plus" label="Add expense" onPress={() => edit('expense')} />
+                <Search value={q} onChange={setQ} placeholder="Search expenses" />
+                <Choices options={['All', ...categories]} value={filter} onChange={setFilter} />
+              </>
+            )}
           </>
         }
         render={(e) => <ExpenseCard expense={e} />}
@@ -156,7 +196,11 @@ export default function Finances() {
           <Empty
             icon="expense"
             title={expenses.length ? 'No matching expenses' : 'No expenses yet'}
-            body="Track business purchases in their original currency."
+            body={
+              expenses.length
+                ? 'Try another category or description.'
+                : 'Record a business purchase in its original currency.'
+            }
             action={expenses.length ? 'Clear filters' : 'Add expense'}
             onPress={() => (expenses.length ? clear() : edit('expense'))}
           />
@@ -180,9 +224,13 @@ export default function Finances() {
     }))
     .sort((a, b) => b.value - a.value)[0];
   return (
-    <Screen>
+    <Screen refresh>
       {header}
-      {hasInvoices ? <RevenueChart period={period} setPeriod={setPeriod} expenses={hasExpenses} /> : <InvoiceStatus />}
+      {hasInvoices ? (
+        <RevenueChart period={period} setPeriod={setPeriod} expenses={hasExpenses} />
+      ) : (
+        <InvoiceStatus />
+      )}
       {!hasExpenses && <ExpenseStatus />}
       <View style={[layout.wrap, { alignItems: 'stretch' }]}>
         <MetricCard
@@ -195,16 +243,22 @@ export default function Finances() {
           icon="invoice"
           tone="amber"
           label="Outstanding invoices"
-          value={hasInvoices ? money(
-            unpaid.reduce((n, i) => n + amount(i), 0),
-            currency,
-          ) : '—'}
+          onPress={() => changeTab('Invoices')}
+          value={
+            hasInvoices
+              ? money(
+                  unpaid.reduce((n, i) => n + amount(i), 0),
+                  currency,
+                )
+              : '—'
+          }
           note={hasInvoices ? unpaid.length + ' awaiting payment' : 'Unavailable'}
         />
         <MetricCard
           icon="expense"
           tone="blue"
           label="Monthly expenses"
+          onPress={() => changeTab('Expenses')}
           value={hasExpenses ? money(month, currency) : '—'}
           note={hasExpenses ? 'This calendar month' : 'Unavailable'}
         />
@@ -214,16 +268,18 @@ export default function Finances() {
         <T muted variant="small">
           Figures shown in {currency}. Other currencies stay in their original records.
         </T>
-        {hasInvoices && <Row
-          icon="time"
-          title={late.length + ' overdue invoices'}
-          sub="Outstanding in your selected currency"
-          onPress={() => {
-            changeTab('Invoices');
-            setFilter('Overdue');
-            setFromOverdueInsight(true);
-          }}
-        />}
+        {hasInvoices && (
+          <Row
+            icon="time"
+            title={late.length + ' overdue invoices'}
+            sub="Outstanding in your selected currency"
+            onPress={() => {
+              changeTab('Invoices');
+              setFilter('Overdue');
+              setFromOverdueInsight(true);
+            }}
+          />
+        )}
         {hasExpenses && largest.value > 0 && (
           <Row
             icon="expense"
@@ -233,8 +289,12 @@ export default function Finances() {
         )}
       </Card>
       <View style={layout.wrap}>
-        {hasInvoices && <Button label="Create invoice" icon="invoice" onPress={() => edit('invoice')} />}
-        {hasExpenses && <Button label="Add expense" secondary icon="expense" onPress={() => edit('expense')} />}
+        {hasInvoices && (
+          <Button label="Create invoice" icon="invoice" onPress={() => edit('invoice')} />
+        )}
+        {hasExpenses && (
+          <Button label="Add expense" secondary icon="expense" onPress={() => edit('expense')} />
+        )}
       </View>
     </Screen>
   );

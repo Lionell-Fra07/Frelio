@@ -114,3 +114,11 @@ The static checks are automated. The Supabase email, deep-link, session restart,
 - [Expo SDK 58 Linking](https://docs.expo.dev/versions/v58.0.0/sdk/linking/)
 - [Supabase React Native Auth quickstart](https://supabase.com/docs/guides/auth/quickstarts/react-native)
 - [Supabase native mobile deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking)
+
+## Social sign-in and registration
+
+Enable Google, GitHub or Apple in Supabase Authentication → Providers. Register each OAuth app with the callback shown in Supabase (https://emdhhidnfpmkwuswinnn.supabase.co/auth/v1/callback for this project). Store provider credentials only in Supabase. For Google use a Web application client. For Apple use a Services ID and rotate the client secret before expiry.
+
+Allow frelio://auth/callback and the exact web /auth/callback URLs under Redirect URLs. Use a development build for native OAuth. Reopen either account screen after enabling a provider. Buttons follow the public Auth settings and disappear if those settings cannot be loaded.
+
+Test cancellation, first login, sign-out and repeat login on each platform. PKCE email confirmation and recovery code links also need the originating browser or app to retain the verifier. Test these with fresh links on the same device.

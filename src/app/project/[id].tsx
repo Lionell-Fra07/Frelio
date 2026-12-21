@@ -1,3 +1,6 @@
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { motion } from '@/constants/theme';
+import { appear, reflow } from '@/components/ui/motion';
 import { InvoiceStatus } from '@/components/InvoiceStatus';
 import { ProjectStatus } from '@/components/ProjectStatus';
 import { useState } from 'react';
@@ -27,6 +30,18 @@ import {
 import { Confirm, Sheet } from '@/components/ui/fields';
 import { ProgressBar, ProjectArt } from '@/components/records/ProjectCard';
 import { TaskCheck } from '@/components/records/TaskCheck';
+function TaskTitle({ name, done }: { name: string; done: boolean }) {
+  const style = useAnimatedStyle(() => ({
+    opacity: withTiming(done ? 0.82 : 1, { duration: motion.quick }),
+    transform: [{ translateX: withTiming(done ? 2 : 0, { duration: motion.quick }) }],
+  }));
+  return (
+    <Animated.View style={style}>
+      <T variant="label" muted={done} style={{ textDecorationLine: done ? 'line-through' : 'none' }}>{name}</T>
+    </Animated.View>
+  );
+}
+
 export default function ProjectDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
     { records, invoicesLoading, invoicesError, mutateProject, projectsLoading, projectsError } = useWorkspace(),
@@ -85,20 +100,18 @@ export default function ProjectDetail() {
           onPress={() => edit('task', { projectId: id })}
         />
         {p.tasks.map((t) => (
-          <View key={t.id} style={layout.row}>
+          <Animated.View key={t.id} entering={appear} layout={reflow} style={layout.row}>
             <TaskCheck task={t} projectId={id} />
             <Tap
               onPress={() => openTask(t.id, id)}
               style={[layout.flex, { minHeight: 44, justifyContent: 'center' }]}
             >
-              <T variant="label" muted={t.done} style={{ textDecorationLine: t.done ? 'line-through' : 'none' }}>
-                {t.name}
-              </T>
+              <TaskTitle name={t.name} done={t.done} />
               <T variant="small" muted>
                 {t.priority} · {t.due ? dateLabel(t.due) : 'No due date'}
               </T>
             </Tap>
-          </View>
+          </Animated.View>
         ))}
         {!p.tasks.length && (
           <Empty

@@ -29,7 +29,16 @@ import {
 } from '@/components/dashboard/HomeSections';
 import { ProjectCard } from '@/components/records/ProjectCard';
 export default function HomeScreen() {
-  const { records, expensesLoading, expensesError, invoicesLoading, invoicesError, profile, projectsLoading, projectsError } = useWorkspace(),
+  const {
+      records,
+      expensesLoading,
+      expensesError,
+      invoicesLoading,
+      invoicesError,
+      profile,
+      projectsLoading,
+      projectsError,
+    } = useWorkspace(),
     p = usePalette(),
     { width } = useWindowDimensions(),
     wide = width >= 1140;
@@ -44,22 +53,29 @@ export default function HomeScreen() {
     (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') +
     (first ? ', ' + first : '');
   const actions = (
-    <View style={layout.row}>
+    <View style={[layout.row, { gap: width < 360 ? 6 : 10 }]}>
       <IconButton
         icon="bell"
         label="Notifications"
         dot={records.activity.some((a) => a.at > records.seenAt)}
         onPress={() => router.push('/notifications')}
       />
-      <Tap onPress={() => router.push('/settings/profile')} label="Open profile" style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Avatar name={profile.name} />
+      <Tap
+        onPress={() => router.push('/more')}
+        label="Profile and settings"
+        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+          borderRadius: 22, borderWidth: 1, borderColor: p.teal, backgroundColor: p.surface }}
+      >
+        <Avatar name={profile.name} size={38} />
       </Tap>
     </View>
   );
   const projects = (
     <View style={layout.stack}>
       <Section title="Active projects" action="View all" onPress={() => router.push('/projects')} />
-      {unavailable ? <ProjectStatus /> : active.length ? (
+      {unavailable ? (
+        <ProjectStatus />
+      ) : active.length ? (
         <View style={{ flexDirection: width >= 700 ? 'row' : 'column', gap: 12 }}>
           {active.slice(0, 2).map((v) => (
             <View key={v.id} style={layout.flex}>
@@ -73,10 +89,10 @@ export default function HomeScreen() {
     </View>
   );
   return (
-    <Screen>
+    <Screen refresh>
       <View style={layout.between}>
         {width < 1000 ? (
-          <Wordmark />
+          <View style={layout.flex}><Wordmark /></View>
         ) : (
           <View style={layout.row}>
             <Icon name="grid" size={16} color={p.muted} />
@@ -87,29 +103,41 @@ export default function HomeScreen() {
         )}
         {actions}
       </View>
-      <View style={[layout.between, { flexWrap: 'wrap', alignItems: 'flex-start' }]}>
-        <Header
-          eyebrow={now.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}
-          title={greeting}
-        />
+      <View style={{ gap: 8 }}>
+        <T variant="small" muted style={{ fontFamily: 'DMMedium' }}>
+          {now.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}
+        </T>
+        <Header title={greeting} />
+        <WorkspaceLabel />
       </View>
-      <WorkspaceLabel />
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 18, alignItems: 'stretch' }}>
         <View style={{ flex: wide ? 2 : undefined, minWidth: 0, gap: 18 }}>
-          {invoicesLoading || invoicesError ? <InvoiceStatus /> : <RevenueChart period={period} setPeriod={setPeriod} />}
+          {invoicesLoading || invoicesError ? (
+            <InvoiceStatus />
+          ) : (
+            <RevenueChart period={period} setPeriod={setPeriod} />
+          )}
           <View style={[layout.wrap, { alignItems: 'stretch' }]}>
             <MetricCard
               label="Outstanding"
-              value={invoicesLoading || invoicesError ? '—' : money(
-                unpaid.reduce((n, i) => n + amount(i), 0),
-                profile.currency,
-              )}
-              note={invoicesLoading || invoicesError ? 'Unavailable' : unpaid.length + ' open invoices'}
+              onPress={() => router.push('/finances')}
+              value={
+                invoicesLoading || invoicesError
+                  ? '—'
+                  : money(
+                      unpaid.reduce((n, i) => n + amount(i), 0),
+                      profile.currency,
+                    )
+              }
+              note={
+                invoicesLoading || invoicesError ? 'Unavailable' : unpaid.length + ' open invoices'
+              }
               icon="invoice"
               tone="amber"
             />
             <MetricCard
               label="Active projects"
+              onPress={() => router.push('/projects')}
               value={unavailable ? '—' : String(active.length)}
               note={unavailable ? 'Unavailable' : 'In progress'}
               icon="project"
@@ -117,20 +145,31 @@ export default function HomeScreen() {
             />
             <MetricCard
               label="Active clients"
-              value={unavailable ? '—' : String(new Set(active.map((v) => v.clientId).filter(Boolean)).size)}
+              onPress={() => router.push('/clients')}
+              value={
+                unavailable
+                  ? '—'
+                  : String(new Set(active.map((v) => v.clientId).filter(Boolean)).size)
+              }
               note={unavailable ? 'Unavailable' : 'On active projects'}
               icon="client"
             />
             {width < 640 && (
               <MetricCard
                 label="Monthly expenses"
-                value={expensesLoading || expensesError ? '—' : money(
-                  series(records, profile.currency, 'This month').reduce(
-                    (n, v) => n + v.expense,
-                    0,
-                  ),
-                  profile.currency,
-                )}
+                tone="rose"
+                onPress={() => router.push('/finances')}
+                value={
+                  expensesLoading || expensesError
+                    ? '—'
+                    : money(
+                        series(records, profile.currency, 'This month').reduce(
+                          (n, v) => n + v.expense,
+                          0,
+                        ),
+                        profile.currency,
+                      )
+                }
                 note={expensesLoading || expensesError ? 'Unavailable' : 'This calendar month'}
                 icon="expense"
               />

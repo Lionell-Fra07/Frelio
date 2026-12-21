@@ -1,3 +1,4 @@
+import { motion } from '@/constants/theme';
 import { View } from 'react-native';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import Animated, { useAnimatedStyle, withTiming, ReduceMotion } from 'react-native-reanimated';
@@ -71,8 +72,9 @@ export function ProjectArt({ seed, size = 44 }: { seed: string; size?: number })
 export function ProgressBar({ value }: { value: number }) {
   const p = usePalette();
   const style = useAnimatedStyle(() => ({
+    backgroundColor: withTiming(value === 100 ? p.teal : p.chart, { duration: motion.normal }),
     width: withTiming(`${value}%` as `${number}%`, {
-      duration: 220,
+      duration: motion.reveal,
       reduceMotion: ReduceMotion.System,
     }),
   }));
@@ -82,7 +84,7 @@ export function ProgressBar({ value }: { value: number }) {
       accessibilityValue={{ min: 0, max: 100, now: value }}
       style={{ height: 8, borderRadius: 8, backgroundColor: p.inset, overflow: 'hidden' }}
     >
-      <Animated.View style={[{ height: 8, borderRadius: 8, backgroundColor: p.chart }, style]} />
+      <Animated.View style={[{ height: 8, borderRadius: 8 }, style]} />
     </View>
   );
 }
@@ -118,7 +120,9 @@ export function ProjectCard({ project, compact = false }: { project: Project; co
           <T variant="small" muted>
             Progress
           </T>
-          <T variant="small" style={{ fontFamily: 'DMBold', fontVariant: ['tabular-nums'] }}>{percent}%</T>
+          <T variant="small" style={{ fontFamily: 'DMBold', fontVariant: ['tabular-nums'] }}>
+            {percent}%
+          </T>
         </View>
         <ProgressBar value={percent} />
       </View>

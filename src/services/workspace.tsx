@@ -42,9 +42,13 @@ type Context = {
   saveProfile: (profile: Profile, section?: string) => Promise<string | null>;
   finishIntroduction: (mode: Workspace['mode'], details?: Profile) => Promise<string | null>;
   notice: string;
-  notify: (value: string) => void;
+  noticeId: number;
+  noticeKind: NoticeKind;
+  refreshWorkspace: () => void;
+  notify: (value: string, kind?: NoticeKind) => void;
   retry: () => void;
 };
+type NoticeKind = 'info' | 'saved' | 'completed' | 'paid' | 'task' | 'deleted';
 const Store = createContext<Context | null>(null);
 function profileFromAuth(user: { email?: string; user_metadata?: Record<string, unknown> } | null): Profile {
   const metadata = user?.user_metadata ?? {};
@@ -100,7 +104,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [saveError, setSaveError] = useState(false);
   const [attempt, retry] = useState(0);
   const [saveAttempt, retrySave] = useState(0);
-  const [notice, setNotice] = useState({ value: '', seq: 0 });
+  const [notice, setNotice] = useState({ value: '', seq: 0, kind: 'info' as NoticeKind });
   const queue = useRef(Promise.resolve());
   const latestState = useRef(state);
   useLayoutEffect(() => { latestState.current = state; }, [state]);
@@ -340,7 +344,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const t = setTimeout(() => setNotice((n) => ({ ...n, value: '' })), 2600);
     return () => clearTimeout(t);
   }, [notice]);
-  const notify = (value: string) => setNotice((n) => ({ value, seq: n.seq + 1 }));
+  const notify = (value: string, kind: NoticeKind = 'info') =>
+    setNotice((n) => ({ value, kind, seq: n.seq + 1 }));
   const change: Context['change'] = (edit, kind, title) => {
     const activity: Activity = { id: id(), at: Date.now(), kind, title };
     update((s) => {
@@ -350,7 +355,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         [s.mode]: { ...records, activity: [activity, ...records.activity].slice(0, 150) },
       };
     });
-    notify(title);
+    notify(title, 'saved');
   };
   const mutateExpense: Context['mutateExpense'] = async (expense, action) => {
     const request = scope.current;
@@ -375,7 +380,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (mode === 'demo') await checkpoint(userId, commit, () => request.active);
       else update(commit);
       if (!request.active) return 'The workspace changed.';
-      notify(title);
+      notify(title, action === 'delete' ? 'deleted' : 'saved');
       return null;
     } catch (error) {
       return error instanceof ExpenseConflict ? error.message : 'Could not verify the expense. Please retry.';
@@ -409,7 +414,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (mode === 'demo') await checkpoint(userId, commit, () => request.active);
       else update(commit);
       if (!request.active) return 'The workspace changed.';
-      notify(title);
+      notify(title, action === 'delete' ? 'deleted'
+        : invoice.status === 'Paid' && before?.status !== 'Paid' ? 'paid' : 'saved');
       return null;
     } catch (error) {
       if (!request.active) return 'The workspace changed.';
@@ -444,7 +450,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           return { ...s, [mode]: { ...next, activity: [activity, ...r.activity].slice(0, 150) } };
         }, () => request.active);
         if (!request.active) return 'The workspace changed.';
-        notify(title);
+        notify(title, 'deleted');
       } else {
         change(r => ({ ...r, clients: upsert(r.clients, saved) }), 'client',
           action === 'create' ? 'Client added' : 'Client updated');
@@ -507,7 +513,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       else await checkpoint(userId, commit, active);
       if (!active()) return 'The workspace changed.';
       if (correcting) retryClients(n => n + 1);
-      notify(correcting ? 'Device copy updated. Retrying import.' : title);
+      const completed = project.status === 'Completed' && before?.status !== 'Completed';
+      const taskToggle = action === 'task' && before?.tasks.length === project.tasks.length &&
+        project.tasks.some((task, i) => task.done !== before.tasks[i]?.done);
+      notify(correcting ? 'Device copy updated. Retrying import.' : title,
+        action === 'delete' || (action === 'task' && before && before.tasks.length > project.tasks.length)
+          ? 'deleted' : completed ? 'completed' : taskToggle ? 'task' : 'saved');
       return null;
     } catch (error) {
       if (!active()) return 'The workspace changed.';
@@ -611,6 +622,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         saveProfile,
         finishIntroduction,
         notice: notice.value,
+        noticeKind: notice.kind,
+        noticeId: notice.seq,
+        refreshWorkspace: () => {
+          if (personalMode && !scope.current.saving && !clientsLoading && !projectsLoading &&
+              !invoicesLoading && !expensesLoading) retryClients(n => n + 1);
+        },
         notify,
         retry: () => ready ? retrySave(n => n + 1) : retry(n => n + 1),
       }}

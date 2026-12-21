@@ -86,7 +86,7 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     react: React, 'react/jsx-runtime': jsx, expo: { uuid }, 'react-native': { View: view, useWindowDimensions: () => ({ width: 390 }) },
     'react-native-svg': { __esModule: true, default: empty, Path: empty, Circle: empty, Rect: empty },
     'react-native-reanimated': {
-      __esModule: true, default: { View: view }, useAnimatedStyle: empty,
+      __esModule: true, default: { View: view }, useAnimatedStyle: empty, useReducedMotion: () => false,
       ZoomIn: { duration: () => ({ reduceMotion: empty }) }, FadeIn: { duration: () => ({ reduceMotion: empty }) }, ReduceMotion: {},
     },
     '@/types/workspace': types,
@@ -107,6 +107,11 @@ async function mount(t, db, user, storage, service = clients, projectService = p
       getItem: async key => storage.get(key), setItem: async (key, value) => storage.set(key, value),
     } },
     '@/components/ui/primitives': controls,
+    '@/hooks/use-motion-preference': { useMotionPreference: () => false },
+    '@/components/ui/motion': { ChangedValue: view },
+    '@/components/ui/feedback': { feedback() {} },
+    '@/components/ui/EmptyArt': { EmptyArt: empty },
+    '@/constants/theme': compile('constants/theme.ts'),
     '@/components/ui/fields': {
       Field: ({ label, value, onChangeText }) => { ui.inputs[label] = value; ui.actions[label] = onChangeText; return null; },
       Select: ({ label, options, onChange }) => { ui.actions[label] = onChange; ui.options[label] = options; return null; },
@@ -132,7 +137,7 @@ async function mount(t, db, user, storage, service = clients, projectService = p
   const ws = modules['@/services/workspace'] = compile('services/workspace.tsx', modules);
   modules['@/components/dashboard/RevenueChart'] = compile('components/dashboard/RevenueChart.tsx', {
     ...modules,
-    'react-native-svg': { __esModule: true, default: empty, Defs: empty, LinearGradient: empty,
+    'react-native-svg': { __esModule: true, default: empty, Defs: empty, Rect: empty, LinearGradient: empty,
       Stop: empty, Path: empty, Circle: empty, Line: empty },
     '@/components/ui/primitives': { ...controls, T: props => {
       if (props.variant === 'value') ui.income = props.children;
@@ -155,7 +160,7 @@ async function mount(t, db, user, storage, service = clients, projectService = p
   modules['@/services/auth'] = modules['./auth'];
   modules['expo-constants'] = { __esModule: true, default: {} };
   const screens = {
-    more: compile('app/(tabs)/more.tsx', modules).default,
+    more: compile('app/more.tsx', modules).default,
     onboarding: compile('app/onboarding.tsx', modules).default,
     settings: compile('app/settings/[section].tsx', modules).default,
     deadlines: compile('app/deadlines.tsx', modules).default,

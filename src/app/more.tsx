@@ -1,3 +1,4 @@
+import { feedback } from '@/components/ui/feedback';
 import { usePalette } from '@/hooks/use-theme';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { useAuth } from '@/services/auth';
 import { settings } from '@/services/navigation';
 import {
   Avatar,
+  Back,
   Button,
   Card,
   Choices,
@@ -18,7 +20,7 @@ import {
   T,
   layout,
 } from '@/components/ui/primitives';
-export default function More() {
+export default function ProfileSettings() {
   const p = usePalette();
   const { state, profile, update, notify } = useWorkspace(),
     demo = state.mode === 'demo';
@@ -26,16 +28,14 @@ export default function More() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
   const switchMode = () => {
+    feedback('selection');
     update((s) => ({ ...s, mode: s.mode === 'demo' ? 'personal' : 'demo', onboarded: true }));
     notify(demo ? 'Personal workspace opened' : 'Demo workspace opened');
   };
   return (
-    <Screen>
-      <Header
-        title="More"
-        eyebrow={demo ? 'Demo workspace' : 'Personal workspace'}
-        subtitle="Your profile, business and preferences."
-      />
+    <Screen detail>
+      <Back fallback="/" />
+      <Header title="Profile & settings" />
       <Card>
         <View style={layout.row}>
           <Avatar name={profile.name} size={60} />
@@ -53,7 +53,7 @@ export default function More() {
         <Button label="Edit profile" icon="edit" secondary onPress={() => settings('profile')} />
       </Card>
       <Card>
-        <Section title="Workspace" />
+        <Section title="Business & preferences" />
         <Row
           icon="business"
           title="Business settings"
@@ -113,6 +113,10 @@ export default function More() {
         <T variant="small" muted>
           Frelio · Version {Constants.expoConfig?.version ?? '1.0.0'}
         </T>
+      </Card>
+      <Card>
+        <Section title="AI usage & plans" />
+        <T muted>Open the AI tab and tap your remaining requests to see your allowance, reset date and plan options.</T>
       </Card>
       <Card>
         <Section title="Account" />

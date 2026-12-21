@@ -41,8 +41,9 @@ async function deadlines(ui, visible, progress) {
 
 test('local freelancer workflow across dashboard, finance, project, deadlines and empty storage', local, async t => {
   const { account, db, query } = await localStack(t);
-  const { user, credentials } = await account();
-  const ui = await mount(t, db, user, new Map());
+  const { user, credentials } = await account('Maya Jacobs');
+  const shared = new Map();
+  const ui = await mount(t, db, user, shared);
   await ui.wait();
   await currency(ui, 'ZAR');
   await ui.go('list');
@@ -90,12 +91,24 @@ test('local freelancer workflow across dashboard, finance, project, deadlines an
     await deadlines(ui, !done, done ? 100 : 0);
   }
   await query(db.auth.signOut());
+  const second = await account('Leo Martin');
+  const other = await mount(t, db, second.user, shared);
+  await other.wait();
+  for (const type of ['clients', 'projects', 'invoices', 'expenses']) {
+    assert.equal(other.ctx.records[type].length, 0, type);
+  }
+  await other.go('list');
+  await other.press('Add client');
+  await other.press('Client name', 'Cedar Books');
+  await other.press('Add client');
+  assert.equal(other.ctx.records.clients[0].name, 'Cedar Books');
+  await query(db.auth.signOut());
   const login = await query(db.auth.signInWithPassword(credentials));
   const fresh = await mount(t, db, login.user, new Map());
   await fresh.wait();
   assert.equal(fresh.ctx.profile.currency, 'ZAR');
   assert.equal(fresh.ctx.records.projects[0].tasks[0].due, tomorrow);
-  assert.equal(fresh.ctx.records.clients[0].name, 'Atlas');
+  assert.deepEqual(fresh.ctx.records.clients.map(c => c.name), ['Atlas']);
   await deadlines(fresh, true, 0);
   await figures(fresh, 1000);
   await fresh.go('projects');

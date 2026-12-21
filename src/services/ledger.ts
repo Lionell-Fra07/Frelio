@@ -33,7 +33,13 @@ export const money = (amount: number, currency: Currency, compact = false) =>
     minimumFractionDigits: 0,
     notation: compact ? 'compact' : 'standard',
   }).format(amount);
-export const cents = (n: number) => Math.round((n + Number.EPSILON) * 100);
+export function cents(n: number) {
+  const scaled = n * 100;
+  if (Number.isInteger(scaled) || !Number.isFinite(scaled)) return scaled;
+  // Shift the decimal before rounding so 10.075 lands exactly on 1007.5.
+  const [digits, exponent = '0'] = String(n).split('e');
+  return Math.round(Number(digits + 'e' + (Number(exponent) + 2)));
+}
 export function lineCents(item: Item) {
   return Math.round((Math.round(item.quantity * 1000) * cents(item.rate)) / 1000);
 }

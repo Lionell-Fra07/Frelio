@@ -1,18 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-  AccessibilityInfo,
-  I18nManager,
-  Keyboard,
-  Platform,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { useSolidSurface } from '@/hooks/use-solid-surface';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { BlurView } from 'expo-blur';
-import * as Haptics from 'expo-haptics';
-import Animated, { ReduceMotion, useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import { dock, dockBottom, motion, shadows, sizes } from '@/constants/theme';
+import { GestureDetector } from 'react-native-gesture-handler';
+import { feedback } from '@/components/ui/feedback';
+import { useDockGesture } from './useDockGesture';
+import Animated, { useAnimatedStyle, interpolateColor } from 'react-native-reanimated';
+import { dock, dockBottom, shadows, sizes } from '@/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
@@ -22,10 +17,10 @@ import { useDarkMode, usePalette } from '@/hooks/use-theme';
 import { useWorkspace } from '@/services/workspace';
 const tabs: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'home' },
-  projects: { label: 'Projects', icon: 'project' },
   clients: { label: 'Clients', icon: 'client' },
+  assistant: { label: 'AI', icon: 'sparkle' },
+  projects: { label: 'Projects', icon: 'project' },
   finances: { label: 'Finances', icon: 'finance' },
-  more: { label: 'More', icon: 'more' },
 };
 export function Wordmark({ dark = false }: { dark?: boolean }) {
   const p = usePalette();
@@ -56,53 +51,42 @@ export function Wordmark({ dark = false }: { dark?: boolean }) {
 export function WorkspaceNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { width } = useWindowDimensions(),
     desktop = width >= dock.desktop,
-    insets = useSafeAreaInsets(),
-    p = usePalette();
+    insets = useSafeAreaInsets();
   const { state: ws, profile } = useWorkspace();
+  function select(index: number) {
+    const route = state.routes[index];
+    if (!route || !tabs[route.name]) return false;
+    const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (event.defaultPrevented) return false;
+    if (index !== state.index) {
+      navigateToTab(route.key);
+      if (!desktop) feedback('selection');
+    }
+    return true;
+  }
+  if (!desktop) return <MobileDock state={state} select={select} />;
   const items = state.routes.map((route, index) => {
     const item = tabs[route.name];
     if (!item) return null;
     const active = state.index === index;
-    const color = desktop ? (active ? '#AEEDD4' : '#CFDDDE') : active ? p.glassInk : p.glassMuted;
+    const color = active ? '#AEEDD4' : item.icon === 'sparkle' ? '#94E4C9' : '#CFDDDE';
     return (
       <Tap
         key={route.key}
         role="tab"
         label={item.label}
         selected={active}
-        onPress={() => {
-          const event = emitter.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (active || event.defaultPrevented) return;
-          navigateToTab(route.key);
-          if (!desktop && Platform.OS === 'ios') void Haptics.selectionAsync().catch(() => {});
-        }}
-        style={desktop ? [layout.row, styles.railItem, active && styles.railActive] : styles.tab}
+        onPress={() => select(index)}
+        style={[layout.row, styles.railItem, active && styles.railActive]}
       >
-        <TabGlyph active={active} name={item.icon} color={color} />
-        <T
-          color={color}
-          variant={desktop ? 'label' : 'small'}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.8}
-          style={!desktop && [styles.label, active && { fontFamily: 'DMBold' }]}
-        >
+        <Icon name={item.icon} size={sizes.tabIcon} filled={active && item.icon === 'sparkle'} color={color} />
+        <T color={color} variant="label" numberOfLines={1}>
           {item.label}
         </T>
-        {desktop && active && <View style={styles.dot} />}
+        {active && <View style={styles.dot} />}
       </Tap>
     );
   });
-  if (!desktop)
-    return (
-      <MobileDock index={state.index} count={state.routes.length}>
-        {items}
-      </MobileDock>
-    );
   return (
     <View style={[styles.rail, { paddingTop: 32 + insets.top, paddingBottom: 24 + insets.bottom }]}>
       <Wordmark dark />
@@ -113,7 +97,7 @@ export function WorkspaceNav({ state, emitter, navigateToTab }: BottomTabBarProp
       <View style={{ marginTop: 'auto', gap: 16 }}>
         <View style={{ height: 1, backgroundColor: '#38505A' }} />
         <Tap
-          label="Open workspace settings"
+          label="Profile and settings"
           onPress={() => router.push('/more')}
           style={layout.row}
         >
@@ -133,38 +117,71 @@ export function WorkspaceNav({ state, emitter, navigateToTab }: BottomTabBarProp
   );
 }
 
-function TabGlyph({ active, name, color }: { active: boolean; name: IconName; color: string }) {
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      {
-        scale: withSpring(active ? 1.09 : 1, {
-          ...motion.spring,
-          reduceMotion: ReduceMotion.System,
-        }),
-      },
-    ],
+type Lens = ReturnType<typeof useDockGesture>;
+
+function DockItem({
+  lens,
+  item,
+  index,
+  active,
+  onPress,
+}: {
+  lens: Lens;
+  item: (typeof tabs)[string];
+  index: number;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const p = usePalette();
+  const { position, pressure, reduced, rtl } = lens;
+  const glyph = useAnimatedStyle(() => {
+    const distance = position.value - index;
+    const weight = Math.max(0, 1 - Math.abs(distance));
+    const focus = weight * weight * (3 - 2 * weight);
+    return {
+      opacity: 0.88 + 0.12 * focus,
+      transform: [
+        { translateX: reduced ? 0 : (rtl ? -1 : 1) * distance * focus * pressure.value * 8 },
+        { translateY: reduced ? 0 : -1.6 * focus * pressure.value },
+        { scale: reduced ? 1 : 1 + focus * (0.065 + 0.22 * pressure.value) },
+      ],
+    };
+  });
+  const accent = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - Math.abs(position.value - index)),
   }));
+  const ai = item.icon === 'sparkle';
+  const resting = ai ? p.teal : p.glassMuted;
+  const color = active ? p.glassInk : resting;
   return (
-    <Animated.View style={style}>
-      <Icon name={name} size={sizes.tabIcon} color={color} />
-    </Animated.View>
+    <Tap role="tab" label={item.label} selected={active} onPress={onPress} style={styles.tab}>
+      <Animated.View style={glyph}>
+        <Icon name={item.icon} size={sizes.tabIcon} color={resting} />
+        <Animated.View style={[StyleSheet.absoluteFill, accent]}>
+          <Icon name={item.icon} size={sizes.tabIcon} filled={ai} color={p.glassInk} />
+        </Animated.View>
+      </Animated.View>
+      <T
+        color={color}
+        variant="small"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+        style={[styles.label, active && { fontFamily: 'DMBold' }]}
+      >
+        {item.label}
+      </T>
+    </Tap>
   );
 }
 
 function MobileDock({
-  index,
-  count,
-  children,
+  state,
+  select,
 }: {
-  index: number;
-  count: number;
-  children: ReactNode;
+  state: BottomTabBarProps['state'];
+  select: (index: number) => boolean;
 }) {
-  const p = usePalette();
-  const dark = useDarkMode();
-  const safe = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const [solid, setSolid] = useState(Platform.OS === 'ios');
   const [keyboard, setKeyboard] = useState(() => Keyboard.isVisible?.() ?? false);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
@@ -174,29 +191,60 @@ function MobileDock({
       hide.remove();
     };
   }, []);
-  useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    let mounted = true;
-    const change = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setSolid);
-    void AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((v) => {
-        if (mounted) setSolid(v);
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-      change.remove();
-    };
-  }, []);
+  return keyboard ? null : <DockSurface state={state} select={select} />;
+}
+
+function DockSurface({
+  state,
+  select,
+}: {
+  state: BottomTabBarProps['state'];
+  select: (index: number) => boolean;
+}) {
+  const count = state.routes.length;
+  const lens = useDockGesture(state.index, count, select);
+  const { width: measured, position, pressure, impulse, reduced, rtl } = lens;
+  const p = usePalette();
+  const dark = useDarkMode();
+  const safe = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const solid = useSolidSurface();
   const barWidth = Math.min(dock.maxWidth, width - 2 * dock.gutter - safe.left - safe.right);
-  const slot = (barWidth - 2 * dock.inset) / count;
-  const x = (I18nManager.isRTL ? -1 : 1) * slot * index;
-  const slide = useAnimatedStyle(() => ({
+  const slide = useAnimatedStyle(() => {
+    const slot = (Math.max(measured.value, 2 * dock.inset) - 2 * dock.inset) / count;
+    const lift = reduced ? 0 : pressure.value;
+    const stretch = Math.abs(impulse.value);
+    const scaleX = 1 + 0.17 * lift + 0.26 * stretch;
+    const extra = (slot * (scaleX - 1)) / 2;
+    const offset = Math.max(extra, Math.min((count - 1) * slot - extra, position.value * slot));
+    return {
+      width: slot,
+      transform: [
+        { translateX: (rtl ? -1 : 1) * offset },
+        { scaleX },
+        { scaleY: 1 + 0.095 * lift - 0.06 * stretch },
+      ],
+      backgroundColor: solid
+        ? p.glassSelection
+        : interpolateColor(
+            pressure.value,
+            [0, 1],
+            [dark ? '#33766499' : '#ABEAD4A6', dark ? '#549C905C' : '#BFF6E582'],
+          ),
+      borderColor: interpolateColor(
+        pressure.value,
+        [0, 1],
+        [p.glassEdge, dark ? '#C6FFEDAB' : '#FFFFFF'],
+      ),
+      shadowOpacity: 0.05 + 0.2 * lift,
+    };
+  });
+  const highlight = useAnimatedStyle(() => ({
+    opacity: solid ? 0 : 0.16 + pressure.value * 0.65,
     transform: [
-      { translateX: withSpring(x, { ...motion.spring, reduceMotion: ReduceMotion.System }) },
+      { translateX: (rtl ? -1 : 1) * (impulse.value * 9 + (position.value / count - 0.5) * 16) },
     ],
   }));
-  if (keyboard) return null;
   const glass =
     !solid && Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   return (
@@ -236,15 +284,33 @@ function MobileDock({
           )}
           <View pointerEvents="none" style={[styles.rim, { borderColor: p.glassEdge }]} />
           <View style={styles.track}>
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.indicator,
-                { width: slot, backgroundColor: p.glassSelection, borderColor: p.glassEdge },
-                slide,
-              ]}
-            />
-            {children}
+            <Animated.View pointerEvents="none" style={[styles.indicator, slide]}>
+              <Animated.View style={[styles.glint, highlight]} />
+              {!solid && <View style={styles.reflection} />}
+            </Animated.View>
+            {state.routes.map((route, i) => (
+              <DockItem
+                key={route.key}
+                lens={lens}
+                item={tabs[route.name]}
+                index={i}
+                active={i === state.index}
+                onPress={() => select(i)}
+              />
+            ))}
+          </View>
+          {/* Touches go to one surface. The real tabs remain focusable for keyboard and VoiceOver. */}
+          <View style={StyleSheet.absoluteFill} accessible={false} collapsable={false}>
+            <GestureDetector gesture={lens.gesture} touchAction="none">
+              <View
+                accessible={false}
+                collapsable={false}
+                style={StyleSheet.absoluteFill}
+                onLayout={({ nativeEvent }) => {
+                  measured.set(nativeEvent.layout.width);
+                }}
+              />
+            </GestureDetector>
           </View>
         </View>
       </View>
@@ -279,7 +345,30 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     borderRadius: 29,
+    shadowColor: '#002D2A',
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
     borderWidth: 1,
+  },
+  glint: {
+    position: 'absolute',
+    width: '46%',
+    height: 5,
+    top: 0,
+    left: '27%',
+    borderTopWidth: 1.6,
+    borderRadius: 6,
+    borderColor: '#FFFFFF',
+  },
+  reflection: {
+    position: 'absolute',
+    left: 3,
+    right: 3,
+    bottom: 1,
+    height: '74%',
+    borderRadius: 27,
+    borderBottomWidth: 1.5,
+    borderColor: '#8DECCD70',
   },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: sizes.target },
   label: {

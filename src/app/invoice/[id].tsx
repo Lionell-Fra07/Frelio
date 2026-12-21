@@ -1,3 +1,5 @@
+import { feedback } from '@/components/ui/feedback';
+import { ChangedValue } from '@/components/ui/motion';
 import { useState } from 'react';
 import { InvoiceStatus } from '@/components/InvoiceStatus';
 import { Confirm } from '@/components/ui/fields';
@@ -46,6 +48,7 @@ export default function InvoiceDetail() {
   };
   const status = (value: 'Sent' | 'Paid') => {
     if (value === 'Paid' && i.issue > iso()) {
+      feedback('warning');
       notify('The issue date is in the future. Update it before recording payment.');
       return;
     }
@@ -59,7 +62,9 @@ export default function InvoiceDetail() {
         <T variant="micro" muted>
           TOTAL INVOICE · {i.currency}
         </T>
-        <T variant="value" adjustsFontSizeToFit numberOfLines={1}>{money(s.total, i.currency)}</T>
+        <ChangedValue value={money(s.total, i.currency)}>
+          <T variant="value" adjustsFontSizeToFit numberOfLines={1}>{money(s.total, i.currency)}</T>
+        </ChangedValue>
         <Row icon="calendar" title="Issued" sub={dateLabel(i.issue)} />
         <Row icon="time" title="Due" sub={dateLabel(i.due)} />
         {!!i.paidOn && <Row icon="check" title="Paid on" sub={dateLabel(i.paidOn)} />}

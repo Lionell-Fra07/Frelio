@@ -32,9 +32,21 @@ export const supabase =
           ...(authStorage ? { storage: authStorage } : {}),
           autoRefreshToken: true,
           persistSession: Boolean(authStorage),
+          flowType: 'pkce',
           detectSessionInUrl: false,
         },
       })
     : null;
 
 export const isSupabaseConfigured = supabase !== null;
+
+export async function enabledProviders(signal: AbortSignal) {
+  if (!supabase || !supabaseUrl || !supabasePublishableKey) return {};
+  const response = await fetch(new URL('/auth/v1/settings', supabaseUrl).href, {
+    headers: { apikey: supabasePublishableKey },
+    signal,
+  });
+  if (!response.ok) return {};
+  const settings = await response.json();
+  return (settings.external ?? {}) as Record<string, boolean>;
+}

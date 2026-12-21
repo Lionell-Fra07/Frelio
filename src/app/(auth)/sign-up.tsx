@@ -1,3 +1,4 @@
+import { SocialLogin } from '@/components/auth/SocialLogin';
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { Button, T } from '@/components/ui/primitives';
@@ -13,8 +14,9 @@ export default function SignUp() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [socialBusy, setSocialBusy] = useState(false);
   const submit = async () => {
-    if (loading) return;
+    if (loading || socialBusy) return;
     setError('');
     if (!configured) {
       setError('Authentication is not configured for this build.');
@@ -34,7 +36,12 @@ export default function SignUp() {
     if (!result.session) router.replace({ pathname: '/verify-email', params: { email: email.trim().toLowerCase() } } as unknown as Href);
   };
   return (
-    <AuthShell title="Create your account" subtitle="Start organizing your freelance business with Frelio.">
+    <AuthShell
+      title="Create your account"
+      subtitle="Bring your clients, projects and invoices together."
+      footer={<AuthFooter prompt="Already have an account?" action="Sign in" onPress={() => router.push('/sign-in' as Href)} />}
+    >
+      <SocialLogin disabled={loading} setBusy={setSocialBusy} setError={setError} />
       <Field label="Full name (optional)" value={name} onChangeText={setName} editable={!loading} />
       <Field
         label="Email address"
@@ -69,11 +76,10 @@ export default function SignUp() {
         editable={!loading}
       />
       <AuthMessage message={error} />
-      <T muted variant="small">
-        If email confirmation is required, open the link we send to finish signing up.
+      <Button label="Create account" onPress={submit} loading={loading} disabled={loading || socialBusy} />
+      <T muted variant="small" style={{ textAlign: 'center' }}>
+        We may email you a link to confirm your account.
       </T>
-      <Button label="Create account" onPress={submit} loading={loading} disabled={loading} />
-      <AuthFooter prompt="Already have an account?" action="Sign in" onPress={() => router.push('/sign-in' as Href)} />
     </AuthShell>
   );
 }

@@ -1,3 +1,8 @@
+import { MotionProvider, useMotionPreference } from '@/hooks/use-motion-preference';
+import { feedback } from '@/components/ui/feedback';
+import { Icon } from '@/components/ui/Icon';
+import { motion, shadows } from '@/constants/theme';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { router, Stack, usePathname, type Href } from 'expo-router';
@@ -7,7 +12,7 @@ import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
 import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
 import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInUp, FadeOut, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
+import Animated, { ZoomIn, FadeInUp, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { WorkspaceProvider, useWorkspace } from '@/services/workspace';
 import { AuthProvider, isValidCallbackUrl, useAuth } from '@/services/auth';
 import { useDarkMode, usePalette } from '@/hooks/use-theme';
@@ -16,11 +21,15 @@ import { Wordmark } from '@/components/navigation/WorkspaceNav';
 export const unstable_settings = { anchor: '(tabs)' };
 function Navigation() {
   const { status, recoveryPending, incomingUrl, session } = useAuth(),
-    { ready, loadError, saveError, notice, retry } = useWorkspace(),
+    { ready, loadError, saveError, notice, noticeId, noticeKind, retry } = useWorkspace(),
     p = usePalette(),
     dark = useDarkMode(),
     insets = useSafeAreaInsets(),
-    reduce = useReducedMotion();
+    reduce = useMotionPreference();
+  const milestone = noticeKind === 'completed' || noticeKind === 'paid';
+  useEffect(() => {
+    if (notice && (noticeKind === 'saved' || milestone)) feedback('success');
+  }, [notice, noticeId, noticeKind, milestone]);
   const pathname = usePathname();
   const onCallback = pathname === '/auth/callback';
   const needsCallback = !!incomingUrl && isValidCallbackUrl(incomingUrl);
@@ -31,8 +40,10 @@ function Navigation() {
   });
   useEffect(() => {
     if (!__DEV__) return;
-    const route = ['/', '/sign-in', '/verify-email', '/auth/callback', '/reset-password', '/onboarding']
-      .find(path => path === pathname) ?? 'other';
+    const route =
+      ['/', '/sign-in', '/verify-email', '/auth/callback', '/reset-password', '/onboarding'].find(
+        (path) => path === pathname,
+      ) ?? 'other';
     console.info('[Frelio auth] route', route, 'session', !!session, 'status', status);
   }, [pathname, session, status]);
   useEffect(() => {
@@ -52,7 +63,11 @@ function Navigation() {
       return () => clearTimeout(timer);
     }
   }, [fontError, loaded, needsCallback, onCallback, pathname, ready, recoveryPending, status]);
-  if (!needsCallback && !onCallback && (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError)))
+  if (
+    !needsCallback &&
+    !onCallback &&
+    (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError))
+  )
     return (
       <View
         style={{
@@ -70,7 +85,9 @@ function Navigation() {
             <Button label="Retry" onPress={retry} />
           </>
         ) : (
-          <Skeleton label="Opening your workspace..." />
+          <Skeleton
+            label={status === 'loading' ? 'Checking your session…' : 'Opening your workspace…'}
+          />
         )}
       </View>
     );
@@ -90,11 +107,15 @@ function Navigation() {
           <Stack.Screen name="notifications" />
           <Stack.Screen name="deadlines" />
           <Stack.Screen name="settings/[section]" />
-          <Stack.Screen name="edit/[kind]" />
+          <Stack.Screen
+            name="edit/[kind]"
+            options={{ animation: reduce ? 'none' : 'slide_from_bottom' }}
+          />
           <Stack.Screen name="project/[id]" />
           <Stack.Screen name="client/[id]" />
           <Stack.Screen name="invoice/[id]" />
           <Stack.Screen name="task/[id]" />
+          <Stack.Screen name="more" />
         </Stack.Protected>
         <Stack.Protected guard={status !== 'authenticated'}>
           <Stack.Screen name="(auth)" />
@@ -110,21 +131,47 @@ function Navigation() {
       )}
       {!!notice && (
         <Animated.View
-          entering={FadeInUp.duration(190).reduceMotion(ReduceMotion.System)}
+          key={noticeId}
+          entering={FadeInUp.duration(motion.normal).reduceMotion(ReduceMotion.System)}
           exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
           pointerEvents="none"
           style={{
             position: 'absolute',
+            ...shadows.bar,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
             bottom: insets.bottom + 96,
             alignSelf: 'center',
             maxWidth: '90%',
             paddingVertical: 10,
             paddingHorizontal: 18,
             borderRadius: 14,
-            backgroundColor: p.primary,
+            backgroundColor: milestone ? p.brand : p.primary,
+            borderWidth: 1,
+            borderColor: milestone ? p.mint : 'transparent',
           }}
         >
-          <T accessibilityLiveRegion="polite" color={p.onPrimary} variant="label">
+          {noticeKind !== 'info' && (
+            <Animated.View
+              entering={ZoomIn.duration(milestone ? motion.reveal : motion.quick).reduceMotion(
+                ReduceMotion.System,
+              )}
+            >
+              <Icon
+                name={
+                  noticeKind === 'completed' ? 'flag' : noticeKind === 'deleted' ? 'trash' : 'check'
+                }
+                size={milestone ? 23 : 18}
+                color={milestone ? p.mint : p.onPrimary}
+              />
+            </Animated.View>
+          )}
+          <T
+            accessibilityLiveRegion="polite"
+            color={milestone ? '#FFFFFF' : p.onPrimary}
+            variant="label"
+          >
             {notice}
           </T>
         </Animated.View>
@@ -133,5 +180,15 @@ function Navigation() {
   );
 }
 export default function RootLayout() {
-  return <AuthProvider><WorkspaceProvider><Navigation /></WorkspaceProvider></AuthProvider>;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <MotionProvider>
+        <AuthProvider>
+          <WorkspaceProvider>
+            <Navigation />
+          </WorkspaceProvider>
+        </AuthProvider>
+      </MotionProvider>
+    </GestureHandlerRootView>
+  );
 }

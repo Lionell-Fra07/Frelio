@@ -293,7 +293,34 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "save_personal_invoice":
+            "ai_begin":
+{ Args: { "p_conversation": string,"p_provider": string,"p_request": string,"p_source": string,"p_topic": string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_complete":
+{ Args: { "p_answer": string,"p_prompt": string,"p_request": string,"p_snapshot": Json,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_finish":
+{ Args: { "p_answer": string,"p_prompt": string,"p_request": string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_history":
+{ Args: { "p_conversation": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_intel":
+{ Args: { "p_conversation": string,"p_request": string,"p_source": string,"p_tool": string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_manage":
+{ Args: { "p_action": string,"p_conversation": string,"p_title": string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_overview":
+{ Args: { "p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_reserve":
+{ Args: { "p_conversation": string,"p_provider": string,"p_request": string,"p_topic": string,"p_user": string,"p_workspace": string }; Returns: Json
+                           },
+"ai_threads":
+{ Args: { "p_before": number,"p_conversation": string,"p_offset": number,"p_query": string,"p_request": string,"p_workspace": string }; Returns: Json
+                           },
+"save_personal_invoice":
 { Args: { "p_document": Json,"p_previous": Json }; Returns: Json
                            }
           }

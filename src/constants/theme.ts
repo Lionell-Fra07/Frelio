@@ -100,9 +100,11 @@ export type ThemeColor = keyof typeof Colors.light;
 export const radii = { field: 14, card: 21, sheet: 28, pill: 999 } as const;
 export const sizes = { control: 50, target: 44, icon: 20, tabIcon: 22 } as const;
 export const motion = {
-  press: 100,
+  press: 80,
   quick: 165,
   normal: 230,
+  reveal: 340,
+  dockSpring: { damping: 23, stiffness: 390, mass: 0.65 },
   spring: { damping: 24, stiffness: 320, mass: 0.62 },
 } as const;
 export const shadows = {

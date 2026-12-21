@@ -78,3 +78,24 @@ test('derives overdue status, validates calendar dates and counts task completio
   assert.equal(progress({ status: 'Active', tasks: [] }), 0);
   assert.equal(progress({ status: 'Completed', tasks: [] }), 100);
 });
+
+test('half-cent rates round before quantity multiplication', () => {
+  assert.equal(lineCents(line(3, 10.075)), 3024);
+  assert.equal(lineCents(line(3, 10.0749)), 3021);
+  assert.equal(lineCents(line(1, 1e-7)), 0);
+});
+
+test('annual dashboard with 10000 invoices and 10000 expenses', t => {
+  const invoices = Array.from({ length: 10000 }, (_, i) =>
+    invoice(i % 2 ? 'Paid' : 'Sent', '2026-01-02', 'USD', 19.99));
+  const expenses = Array.from({ length: 10000 }, () =>
+    ({ date: '2026-12-31', amount: 0.29, currency: 'USD' }));
+  const start = performance.now();
+  const months = series({ invoices, expenses }, 'USD', 'This year', new Date(2026, 11, 31));
+  const elapsed = performance.now() - start;
+  t.diagnostic('Annual aggregation took ' + elapsed.toFixed(1) + ' ms');
+  assert.equal(months.length, 12);
+  assert.equal(months[0].income, 99950);
+  assert.equal(months[11].expense, 2900);
+  assert.ok(months.slice(1, 11).every(m => !m.income && !m.expense));
+});

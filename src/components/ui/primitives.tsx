@@ -1,15 +1,16 @@
-import type { ReactNode } from 'react';
+import { useMotionPreference } from '@/hooks/use-motion-preference';
+import { useEffect, useState, type ReactNode } from 'react';
 import Animated, {
-  FadeIn,
-  FadeInDown,
-  ReduceMotion,
+  withSpring,
+  withRepeat,
+  cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import {
-  FlatList,
+  RefreshControl,
+  type LayoutRectangle,
   ActivityIndicator,
   Platform,
   Pressable,
@@ -35,14 +36,22 @@ import {
   contentBottom,
   motion,
 } from '@/constants/theme';
+import { feedback as playCue } from './feedback';
+import { appear, rise, reflow } from './motion';
+import { EmptyArt } from './EmptyArt';
 import { Icon, type IconName } from './Icon';
 
 const Touchable = Animated.createAnimatedComponent(Pressable);
-const appear = FadeIn.duration(motion.quick).reduceMotion(ReduceMotion.System);
-const rise = FadeInDown.duration(motion.normal).reduceMotion(ReduceMotion.System);
-
 export function Skeleton({ label }: { label: string }) {
   const p = usePalette();
+  const opacity = useSharedValue(1);
+  const reduced = useMotionPreference();
+  useEffect(() => {
+    if (reduced) return;
+    opacity.value = withRepeat(withTiming(0.5, { duration: 820 }), -1, true);
+    return () => cancelAnimation(opacity);
+  }, [opacity, reduced]);
+  const pulse = useAnimatedStyle(() => ({ opacity: reduced ? 1 : opacity.value }));
   return (
     <Animated.View
       entering={appear}
@@ -56,8 +65,10 @@ export function Skeleton({ label }: { label: string }) {
         gap: 10,
       }}
     >
-      <View style={{ width: '36%', height: 12, borderRadius: 6, backgroundColor: p.inset }} />
-      <View style={{ width: '78%', height: 22, borderRadius: 8, backgroundColor: p.inset }} />
+      <Animated.View style={[{ gap: 10 }, pulse]}>
+        <View style={{ width: '36%', height: 12, borderRadius: 6, backgroundColor: p.inset }} />
+        <View style={{ width: '78%', height: 22, borderRadius: 8, backgroundColor: p.inset }} />
+      </Animated.View>
       <T muted variant="small">
         {label}
       </T>
@@ -100,6 +111,11 @@ export function Tap({
   selected,
   role = 'button',
   checked,
+  card = false,
+  onLayout,
+  hint,
+  busy,
+  bell = false,
   disabled = false,
 }: {
   onPress: () => void;
@@ -109,35 +125,36 @@ export function Tap({
   selected?: boolean;
   role?: 'button' | 'checkbox' | 'tab';
   checked?: boolean;
+  card?: boolean;
+  onLayout?: (rect: LayoutRectangle) => void;
+  hint?: string;
+  busy?: boolean;
+  bell?: boolean;
   disabled?: boolean;
 }) {
-  const down = useSharedValue(false);
+  const down = useSharedValue(0);
+  const reduced = useMotionPreference();
   const feedback = useAnimatedStyle(() => ({
-    opacity: withTiming(disabled ? 0.52 : down.value ? 0.78 : 1, {
-      duration: motion.press,
-      reduceMotion: ReduceMotion.System,
-    }),
+    opacity: disabled ? 0.55 : 1 - down.value * (card ? 0.06 : 0.14),
+    ...(card && { shadowOpacity: 0.06 + down.value * 0.08, elevation: 1 + down.value * 2 }),
     transform: [
-      {
-        scale: withTiming(down.value && !disabled ? 0.974 : 1, {
-          duration: down.value ? motion.press : motion.quick,
-          reduceMotion: ReduceMotion.System,
-        }),
-      },
+      { scale: reduced ? 1 : 1 - down.value * (card ? 0.015 : 0.038) },
+      { rotate: (bell && !reduced ? -9 * down.value : 0) + 'deg' },
     ],
   }));
-  const reduced = useReducedMotion();
   return (
     <Touchable
+      onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout) : undefined}
       onPressIn={() => {
-        down.value = true;
+        down.value = reduced ? 1 : withTiming(1, { duration: motion.press });
       }}
       onPressOut={() => {
-        down.value = false;
+        down.value = reduced ? 0 : withSpring(0, motion.spring);
       }}
       accessibilityRole={role}
       accessibilityLabel={label}
-      accessibilityState={{ selected, checked, disabled }}
+      accessibilityHint={hint}
+      accessibilityState={{ selected, checked, disabled, busy }}
       aria-selected={selected}
       aria-checked={checked}
       disabled={disabled}
@@ -179,6 +196,7 @@ export function Button({
       label={loading ? 'Please wait' : label}
       onPress={onPress}
       disabled={disabled || loading}
+      busy={loading}
       style={[
         layout.row,
         {
@@ -193,7 +211,11 @@ export function Button({
         },
       ]}
     >
-      {loading && <ActivityIndicator color={color} size="small" />}
+      {loading && (
+        <Animated.View entering={appear}>
+          <ActivityIndicator color={color} size="small" />
+        </Animated.View>
+      )}
       {icon && !loading && <Icon name={icon} size={17} color={color} />}
       <T color={color} variant="label">
         {loading ? 'Please wait…' : label}
@@ -216,6 +238,7 @@ export function IconButton({
   return (
     <Tap
       label={label}
+      bell={icon === 'bell'}
       onPress={onPress}
       style={{
         width: 44,
@@ -247,6 +270,12 @@ export function IconButton({
 }
 export function Avatar({ name, size = 42 }: { name: string; size?: number }) {
   const p = usePalette();
+  const tone = (name.trim().charCodeAt(0) || 0) % 3;
+  const [fill, ink] = [
+    [p.tint, p.teal],
+    [p.mist, p.blue],
+    [p.sand, p.amber],
+  ][tone];
   const initials =
     name
       .trim()
@@ -262,14 +291,20 @@ export function Avatar({ name, size = 42 }: { name: string; size?: number }) {
         height: size,
         width: size,
         borderRadius: size / 2,
-        backgroundColor: p.tint,
-        borderColor: p.teal + '30',
+        backgroundColor: fill,
+        borderColor: ink + '38',
         borderWidth: 1,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <T color={p.teal} variant="heading" style={{ fontSize: Math.round(size * 0.37) }}>
+      <T
+        color={ink}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        variant="heading"
+        style={{ fontSize: Math.round(size * 0.37) }}
+      >
         {initials}
       </T>
     </View>
@@ -280,7 +315,9 @@ export function Card({
   style,
   onPress,
   label,
+  hint,
 }: {
+  hint?: string;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
@@ -296,9 +333,9 @@ export function Card({
     padding: Spacing.four,
     gap: Spacing.three,
   };
-  const reduced = useReducedMotion();
+  const reduced = useMotionPreference();
   return onPress ? (
-    <Tap label={label} onPress={onPress} style={[base, style]}>
+    <Tap card label={label} hint={hint} onPress={onPress} style={[base, style]}>
       {children}
     </Tap>
   ) : (
@@ -409,15 +446,56 @@ function useFrame(detail: boolean) {
     gap: 20,
   } as const;
 }
-export function Screen({ children, detail = false }: { children: ReactNode; detail?: boolean }) {
+function useRefresh(enabled: boolean) {
+  const p = usePalette();
+  const {
+    state,
+    refreshWorkspace,
+    clientsLoading,
+    projectsLoading,
+    invoicesLoading,
+    expensesLoading,
+  } = useWorkspace();
+  const [pulled, setPulled] = useState(false);
+  const loading = clientsLoading || projectsLoading || invoicesLoading || expensesLoading;
+  if (!loading && pulled) setPulled(false);
+  if (!enabled || state.mode !== 'personal' || Platform.OS === 'web') return undefined;
+  return (
+    <RefreshControl
+      refreshing={pulled && loading}
+      tintColor={p.teal}
+      colors={[p.teal]}
+      progressBackgroundColor={p.surface}
+      title={pulled ? 'Updating workspace…' : undefined}
+      titleColor={p.teal}
+      onRefresh={() => {
+        if (loading) return;
+        setPulled(true);
+        refreshWorkspace();
+      }}
+    />
+  );
+}
+
+export function Screen({
+  children,
+  detail = false,
+  refresh = false,
+}: {
+  children: ReactNode;
+  detail?: boolean;
+  refresh?: boolean;
+}) {
   const p = usePalette(),
-    content = useFrame(detail);
+    content = useFrame(detail),
+    refreshControl = useRefresh(refresh);
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: p.bg }}
       edges={detail ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
     >
       <ScrollView
+        refreshControl={refreshControl}
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
@@ -444,11 +522,14 @@ export function ListScreen<TItem extends { id: string }>({
 }) {
   const p = usePalette(),
     frame = useFrame(false),
+    refreshControl = useRefresh(true),
     { width } = useWindowDimensions();
   const columns = grid && width >= 780 ? (width >= 1420 ? 3 : 2) : 1;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }} edges={['top', 'left', 'right']}>
-      <FlatList
+      <Animated.FlatList<TItem>
+        itemLayoutAnimation={columns === 1 ? reflow : undefined}
+        refreshControl={refreshControl}
         key={columns}
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? { gap: 12 } : undefined}
@@ -460,8 +541,9 @@ export function ListScreen<TItem extends { id: string }>({
         keyExtractor={(v) => v.id}
         contentContainerStyle={{ ...frame, gap: 12 }}
         ListHeaderComponent={<View style={[layout.section, { marginBottom: 5 }]}>{header}</View>}
-        renderItem={({ item }) => (
-          <View
+        renderItem={({ item, index }) => (
+          <Animated.View
+            entering={index < 8 ? appear : undefined}
             style={{
               flex: 1,
               minWidth: 0,
@@ -469,7 +551,7 @@ export function ListScreen<TItem extends { id: string }>({
             }}
           >
             {render(item)}
-          </View>
+          </Animated.View>
         )}
         ListEmptyComponent={<>{empty}</>}
       />
@@ -489,14 +571,10 @@ export function Empty({
   action?: string;
   onPress?: () => void;
 }) {
-  const p = usePalette();
   return (
-    <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
-      <Animated.View
-        entering={rise}
-        style={{ padding: 15, borderRadius: 20, backgroundColor: p.tint }}
-      >
-        <Icon name={icon} color={p.teal} size={26} />
+    <Card style={{ alignItems: 'center', paddingVertical: 26, gap: 10 }}>
+      <Animated.View entering={rise}>
+        <EmptyArt icon={icon} />
       </Animated.View>
       <T variant="heading" style={{ textAlign: 'center' }}>
         {title}
@@ -504,7 +582,7 @@ export function Empty({
       <T muted style={{ textAlign: 'center', maxWidth: 350 }}>
         {body}
       </T>
-      {action && onPress && <Button label={action} onPress={onPress} secondary />}
+      {action && onPress && <Button label={action} onPress={onPress} />}
     </Card>
   );
 }
@@ -518,7 +596,10 @@ export function Badge({ value }: { value: string }) {
         ? [p.tint, p.teal]
         : [p.mist, p.blue];
   return (
-    <View
+    <Animated.View
+      key={value}
+      entering={appear}
+      layout={reflow}
       style={[
         layout.row,
         {
@@ -531,11 +612,15 @@ export function Badge({ value }: { value: string }) {
         },
       ]}
     >
-      <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: fg }} />
+      {value === 'Paid' || value === 'Completed' ? (
+        <Icon name="check" size={14} color={fg} />
+      ) : (
+        <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: fg }} />
+      )}
       <T variant="small" color={fg} style={{ fontFamily: 'DMMedium', fontSize: 13 }}>
         {value}
       </T>
-    </View>
+    </Animated.View>
   );
 }
 export function Choices<V extends string>({
@@ -548,20 +633,51 @@ export function Choices<V extends string>({
   onChange: (v: V) => void;
 }) {
   const p = usePalette();
+  const [rects, setRects] = useState(() => new Map<V, LayoutRectangle>());
+  const rect = rects.get(value);
+  const reduced = useMotionPreference();
   return (
     <View style={layout.wrap}>
+      {rect && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              left: rect.x,
+              top: rect.y,
+              width: rect.width,
+              height: rect.height,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: p.teal,
+              backgroundColor: p.tint,
+            },
+            !reduced && {
+              transitionProperty: ['left', 'top', 'width', 'height'],
+              transitionDuration: motion.quick,
+            },
+          ]}
+        />
+      )}
       {options.map((v) => (
         <Tap
           key={v}
-          onPress={() => onChange(v)}
+          onLayout={(box) => {
+            setRects((previous) => new Map(previous).set(v, box));
+          }}
+          onPress={() => {
+            if (v !== value) playCue('selection');
+            onChange(v);
+          }}
           selected={v === value}
           style={{
             minHeight: 44,
             justifyContent: 'center',
             borderRadius: 12,
             paddingHorizontal: 13,
-            backgroundColor: v === value ? p.tint : p.surface,
-            borderColor: v === value ? p.teal : p.border,
+            backgroundColor: v === value ? (rect ? 'transparent' : p.tint) : p.surface,
+            borderColor: v === value ? (rect ? 'transparent' : p.teal) : p.border,
             borderWidth: 1,
           }}
         >
