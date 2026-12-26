@@ -101,10 +101,12 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     }, useLocalSearchParams: () => ({ ...ui.params, id: ui.id, kind: ui.kind }) },
     './auth': { useAuth: () => ({ user: ui.user }) },
     './ledger': { id: randomUUID }, '@/services/ledger': compile('services/ledger.ts'),
+    './workspace-cache': compile('services/workspace-cache.ts', dependencies),
+    './protected-storage': { seal: async (_, value) => value, unseal: async (_, value) => value, forgetWorkspaceKey: async () => {} },
     './workspace-defaults': defaults, './clients': service,
     '@/config/supabase': { supabase: db },
     '@react-native-async-storage/async-storage': { __esModule: true, default: {
-      getItem: async key => storage.get(key), setItem: async (key, value) => storage.set(key, value),
+      multiRemove: async keys => keys.forEach(key => storage.delete(key)), getItem: async key => storage.get(key), setItem: async (key, value) => storage.set(key, value),
     } },
     '@/components/ui/primitives': controls,
     '@/hooks/use-motion-preference': { useMotionPreference: () => false },
@@ -191,8 +193,15 @@ async function mount(t, db, user, storage, service = clients, projectService = p
     await ui.render();
   };
   ui.wait = async () => {
-    for (let n = 0; n < 100 && (!ui.ctx.ready || ui.ctx.clientsLoading || ui.ctx.projectsLoading || ui.ctx.expensesLoading || ui.ctx.invoicesLoading); n++) await act(() => delay(25));
-    assert.ok(ui.ctx.ready && !ui.ctx.clientsLoading && !ui.ctx.projectsLoading && !ui.ctx.expensesLoading && !ui.ctx.invoicesLoading);
+    const started = performance.now();
+    const loaders = ['clientsLoading', 'projectsLoading', 'expensesLoading', 'invoicesLoading'];
+    const ready = () => ui.ctx.ready && !loaders.some((field) => ui.ctx[field]);
+    for (let n = 0; n < 100 && !ready(); n++) await act(() => delay(25));
+    if (!ready()) {
+      const pending = loaders.filter((field) => ui.ctx[field]);
+      if (!ui.ctx.ready) pending.unshift('workspace');
+      assert.fail(`Still waiting after ${Math.round(performance.now() - started)} ms for ${pending.join(', ')}`);
+    }
   };
   await ui.render();
   return ui;

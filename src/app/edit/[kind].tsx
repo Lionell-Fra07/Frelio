@@ -16,7 +16,7 @@ export default function Editor() {
       clientId?: string;
       projectId?: string;
     }>(),
-    { records, expensesLoading, expensesError, invoicesLoading, invoicesError, clientsLoading, clientsError, projectsLoading, projectsError, conflictId } = useWorkspace();
+    { state, records, expensesLoading, expensesError, invoicesLoading, invoicesError, clientsLoading, clientsError, projectsLoading, projectsError, conflictId } = useWorkspace();
   if (kind !== 'client' && (projectsLoading || (projectsError && !(kind === 'project' && id && id === conflictId))))
     return <ProjectStatus detail />;
   switch (kind) {
@@ -32,6 +32,7 @@ export default function Editor() {
     case 'invoice': {
       if (invoicesLoading || invoicesError) return <InvoiceStatus detail />;
       const i = records.invoices.find((v) => v.id === id);
+      if(i?.status==='Paid'&&state.mode==='personal')return <Missing title="Paid invoices are locked"/>;
       return id && !i ? (
         <Missing />
       ) : (

@@ -33,6 +33,18 @@ yarn-error.*
 # local env files
 .env
 .env*.local
+.env.*
+!.env.example
+credentials.json
+*.keystore
+*.aab
+*.apk
+*.ipa
+*.pfx
+*service-account*.json
+*serviceAccount*.json
+*.jwk
+supabase/.temp/
 
 # typescript
 *.tsbuildinfo

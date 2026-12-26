@@ -320,7 +320,7 @@ export default function Assistant() {
           <T variant="title">Frelio Assistant</T>
           <T muted>
             {!assistantEnabled
-              ? 'The assistant is currently available in local development.'
+              ? 'AI is unavailable in this build. You can still track projects, invoices and expenses from the other tabs.'
               : 'Open a synced personal workspace to use the local assistant.'}
           </T>
         </View>

@@ -1,14 +1,19 @@
 import type { Currency, Invoice, Item, Project, Records } from '../types/workspace';
 
 export const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-export function iso(date = new Date()) {
+// Use the same Johannesburg calendar as the server. Explicit dates are picker calendar dates.
+export function businessDate(now = new Date()) {
+  const day=new Date(now.getTime()+7200000);
+  return new Date(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate(),12);
+}
+export function iso(date = businessDate()) {
   return [
     date.getFullYear(),
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
 }
-export function offsetDate(days: number, base = new Date()) {
+export function offsetDate(days: number, base = businessDate()) {
   const date = new Date(base);
   date.setDate(date.getDate() + days);
   return iso(date);
@@ -26,7 +31,7 @@ export const dateLabel = (value: string) =>
       })
     : 'No date';
 export const money = (amount: number, currency: Currency, compact = false) =>
-  new Intl.NumberFormat(undefined, {
+  !Number.isFinite(amount) ? 'Outside supported range' : new Intl.NumberFormat(undefined, {
     style: 'currency',
     currency,
     maximumFractionDigits: compact ? 1 : 2,
@@ -40,18 +45,24 @@ export function cents(n: number) {
   const [digits, exponent = '0'] = String(n).split('e');
   return Math.round(Number(digits + 'e' + (Number(exponent) + 2)));
 }
+function scaled(a:number,b:number,scale:number){
+  // Only multiply safe integer operands. Round half up before returning to the mobile number domain.
+  if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b))return NaN;
+  const n=Number((BigInt(a)*BigInt(b)+BigInt(scale/2))/BigInt(scale));
+  return Number.isSafeInteger(n)?n:NaN;
+}
 export function lineCents(item: Item) {
-  return Math.round((Math.round(item.quantity * 1000) * cents(item.rate)) / 1000);
+  return scaled(Math.round(item.quantity*1000), cents(item.rate),1000);
 }
 export function totals(items: Item[], discount: number, tax: number) {
   const sub = items.reduce((sum, item) => sum + lineCents(item), 0);
-  const off = Math.round((sub * cents(discount)) / 10000);
-  const vat = Math.round(((sub - off) * cents(tax)) / 10000);
+  const off = scaled(sub,cents(discount),10000);
+  const vat = scaled(sub-off,cents(tax),10000);
   return {
     subtotal: sub / 100,
     discount: off / 100,
     tax: vat / 100,
-    total: (sub - off + vat) / 100,
+    total: Number.isSafeInteger(sub-off+vat) && cents((sub-off+vat)/100)===sub-off+vat ? (sub-off+vat)/100 : NaN,
   };
 }
 export const amount = (i: Invoice) => totals(i.items, i.discount, i.tax).total;
@@ -75,7 +86,7 @@ export function clientName(r: Records, key: string) {
 }
 export const periods = ['This month', '3 months', '6 months', 'This year'] as const;
 export type Period = (typeof periods)[number];
-export function series(r: Records, currency: Currency, period: Period, now = new Date()) {
+export function series(r: Records, currency: Currency, period: Period, now = businessDate()) {
   const year = now.getFullYear(),
     month = now.getMonth();
   const count =
@@ -98,16 +109,18 @@ export function series(r: Records, currency: Currency, period: Period, now = new
         : start.toLocaleDateString('en', { month: 'short' }),
       from,
       to,
-      income:
-        r.invoices
+      income: sumMoney(r.invoices
           .filter((v) => v.status === 'Paid' && v.currency === currency && inRange(v.paidOn))
-          .reduce((n, v) => n + cents(amount(v)), 0) / 100,
-      expense:
-        r.expenses
+          .map(amount)),
+      expense: sumMoney(r.expenses
           .filter((v) => v.currency === currency && inRange(v.date))
-          .reduce((n, v) => n + cents(v.amount), 0) / 100,
+          .map(v => v.amount)),
     };
   });
+}
+export function sumMoney(values:number[]){
+  const total=values.reduce((n,v)=>n+cents(v),0);
+  return Number.isSafeInteger(total)&&cents(total/100)===total?total/100:NaN;
 }
 export function relative(at: number) {
   const mins = Math.max(0, Math.floor((Date.now() - at) / 60000));

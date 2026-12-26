@@ -1,3 +1,6 @@
+import {BetaFeedback} from '@/components/BetaFeedback';
+import {DeleteAccount} from '@/components/auth/DeleteAccount';
+import {Policies} from '@/components/auth/Policies';
 import { feedback } from '@/components/ui/feedback';
 import { usePalette } from '@/hooks/use-theme';
 import { ClientStatus } from '@/components/ClientStatus';
@@ -29,22 +32,6 @@ const copy: Record<string, [string, string][]> = {
       'Personal business records sync to your account. Demo records, activity, introduction progress and appearance are stored on this device.',
     ],
   ],
-  privacy: [
-    [
-      'Privacy policy',
-      'A published privacy policy will be available before the production service launches.',
-    ],
-    [
-      'This local workspace',
-      'Profile details, preferences and business records are stored on this device.',
-    ],
-  ],
-  terms: [
-    [
-      'Terms of service',
-      'Production terms of service have not been published. This preview provides a local workspace for testing freelance business workflows.',
-    ],
-  ],
   about: [
     [
       'Frelio',
@@ -69,6 +56,8 @@ const pages: Record<string, string> = {
 export default function Settings() {
   const { section } = useLocalSearchParams<{ section: string }>();
   const { clientsLoading, clientsError } = useWorkspace();
+  if(section==='privacy'||section==='terms')return <Policies terms={section==='terms'}/>;
+  if(section==='delete-account')return <DeleteAccount/>;
   if (['profile', 'business', 'invoicing'].includes(section) && (clientsLoading || clientsError))
     return <ClientStatus detail />;
   return <SettingsSection key={section} section={section} />;
@@ -87,6 +76,7 @@ function SettingsSection({ section }: { section: string }) {
         <Back fallback="/more" />
         <Wordmark />
         <Header title={pages[section]} />
+        {section==='help'&& <BetaFeedback/>}
         {copy[section].map(([title, value]) => (
           <Card key={title}>
             <T variant="heading">{title}</T>

@@ -98,6 +98,8 @@ async function persist(db: Db, next: Document | null, previous: Document | null,
 export async function writeInvoice(db: Db, workspace: string, records: Records,
     invoice: Invoice, action: 'create' | 'edit' | 'delete', active: () => boolean) {
   const before = records.invoices.find(v => v.id === invoice.id);
+  if(before?.status==='Paid')throw new InvoiceConflict('Paid invoices are locked. Keep the original and request a correction through support.');
+  if(action!=='delete' && invoice.status==='Paid' && invoice.paidOn<invoice.issue)throw new InvoiceConflict('Payment cannot precede the issue date.');
   if (action === 'create' ? before : !before)
     throw new InvoiceConflict('Reload this invoice before saving.');
   const next = action === 'delete' ? null : documentFor(workspace, records, invoice);

@@ -38,12 +38,25 @@ export async function writeExpense(db: Db, workspace: string, records: Records, 
   const id = identity(workspace, e.id);
   const expected = action === 'delete' ? null : values(workspace, records, e);
   const table = db.from('expenses');
+  const changed='This expense changed elsewhere. Refresh and review it before saving.';
+  let revision='';
+  if(action!=='create'){
+    const previous=records.expenses.find(x=>x.id===e.id);
+    const result=await table.select().eq('workspace_id',workspace).eq('id',id).maybeSingle();
+    ensureActive(active);
+    if(result.error)throw result.error;
+    if(!result.data && !expected)return;
+    if(result.data && expected && matches(result.data,expected))return result.data;
+    if(!previous||!result.data||!matches(result.data,values(workspace,records,previous)))throw new ExpenseConflict(changed);
+    revision=result.data.updated_at;
+  }
   const result = !expected
-    ? await table.delete().eq('workspace_id', workspace).eq('id', id).select()
+    ? await table.delete().eq('workspace_id', workspace).eq('id', id).eq('updated_at',revision).select()
     : action === 'create'
       ? await table.insert(expected).select()
-      : await table.update(expected).eq('workspace_id', workspace).eq('id', id).select();
+      : await table.update(expected).eq('workspace_id', workspace).eq('id', id).eq('updated_at',revision).select();
   ensureActive(active);
+  if(action!=='create' && !result.error && !result.data?.length)throw new ExpenseConflict(changed);
   if (!expected) {
     if (result.error) throw result.error;
     return;

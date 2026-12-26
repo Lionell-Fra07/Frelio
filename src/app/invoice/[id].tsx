@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/primitives';
 export default function InvoiceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>(),
-    { records, profile, mutateInvoice, invoicesLoading, invoicesError, notify } = useWorkspace(),
+    { state, records, profile, mutateInvoice, invoicesLoading, invoicesError, notify } = useWorkspace(),
     i = records.invoices.find((v) => v.id === id);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
@@ -126,9 +126,11 @@ export default function InvoiceDetail() {
         {i.status === 'Draft' && (
           <Button disabled={busy} label="Mark as sent" icon="invoice" onPress={() => status('Sent')} />
         )}
+        {i.status !== 'Paid' && state.mode==='personal' && <T muted>Marking paid records the full amount today and permanently locks the invoice. Marking sent only changes its status.</T>}
         {i.status !== 'Paid' && (
           <Button disabled={busy} label="Mark as paid" icon="check" onPress={() => status('Paid')} />
         )}
+        {i.status==='Paid' && state.mode==='personal' ? <T muted>Paid invoices are locked. Keep the original and contact support for a documented correction. Do not record the same payment twice.</T> : <>
         <Button
           disabled={busy}
           label="Edit invoice"
@@ -136,7 +138,7 @@ export default function InvoiceDetail() {
           secondary
           onPress={() => edit('invoice', { id })}
         />
-        <Button disabled={busy} danger label="Delete invoice" onPress={() => setConfirm(true)} />
+        <Button disabled={busy} danger label="Delete invoice" onPress={() => setConfirm(true)} /></>}
       </View>
       {!!failure && <T accessibilityRole="alert">{failure}</T>}
       {confirm && <Confirm title="Delete invoice?" body="This removes the invoice and its line items."

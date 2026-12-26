@@ -162,3 +162,13 @@ export class OpenAIProvider implements AIProvider {
     return parts.join('\n').trim();
   }
 }
+
+// No deployed handler imports this factory. Activation requires a separate, reviewed
+// server change, including an approved transport, budget and data policy.
+export function prepareResponsesProvider(
+  env: (name: string) => string | undefined,
+  transport: typeof fetch,
+) {
+  if (env('FRELIO_AI_DISABLED') === 'true' || env('FRELIO_AI_PROVIDER') !== 'openai') return null;
+  return new OpenAIProvider(env('OPENAI_API_KEY') ?? '', env('OPENAI_MODEL') ?? '', transport);
+}

@@ -1,0 +1,7 @@
+<h2>Reset your Frelio password</h2>
+<p>Use the device where you requested the reset. Open just one link.</p>
+<p><a href="frelio://auth/callback#token_hash={{ .TokenHash }}&amp;type=recovery">Open the installed Frelio app</a></p>
+<p>For local Expo Go testing, copy this address to the development device only if it begins with your Expo address.</p>
+<p>{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=recovery</p>
+<p><a href="{{ .ConfirmationURL }}">Verify on the development computer</a></p>
+<p>If you did not request this, ignore this email. Do not share these links.</p>

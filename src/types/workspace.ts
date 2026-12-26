@@ -106,6 +106,7 @@ export type Preferences = {
 };
 export type Workspace = {
   version: 1;
+  recoveryCopy?: boolean;
   clientWorkspaceId?: string;
   projectWorkspaceId?: string;
   childWorkspaceId?: string;

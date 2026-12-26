@@ -2,7 +2,7 @@ import { ExpenseStatus, InvoiceStatus } from '@/components/InvoiceStatus';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useWorkspace } from '@/services/workspace';
-import {
+import { sumMoney,
   amount,
   invoiceClientName,
   invoiceStatus,
@@ -209,9 +209,9 @@ export default function Finances() {
     );
   }
   const data = series(records, currency, period),
-    income = data.reduce((n, v) => n + v.income, 0),
-    cost = data.reduce((n, v) => n + v.expense, 0);
-  const month = series(records, currency, 'This month').reduce((n, v) => n + v.expense, 0);
+    income = sumMoney(data.map(v=>v.income)),
+    cost = sumMoney(data.map(v=>v.expense));
+  const month = sumMoney(series(records, currency, 'This month').map(v=>v.expense));
   const unpaid = invoices.filter((i) => i.status === 'Sent' && i.currency === currency),
     late = unpaid.filter((i) => invoiceStatus(i) === 'Overdue');
   const spend = expenses.filter(
@@ -220,7 +220,7 @@ export default function Finances() {
   const largest = categories
     .map((category) => ({
       category,
-      value: spend.filter((e) => e.category === category).reduce((n, e) => n + e.amount, 0),
+      value: sumMoney(spend.filter((e) => e.category === category).map(e=>e.amount)),
     }))
     .sort((a, b) => b.value - a.value)[0];
   return (
@@ -236,7 +236,7 @@ export default function Finances() {
         <MetricCard
           icon="finance"
           label="Net earnings"
-          value={hasInvoices && hasExpenses ? money(income - cost, currency) : '—'}
+          value={hasInvoices && hasExpenses ? money(sumMoney([income,-cost]), currency) : '—'}
           note={hasInvoices && hasExpenses ? period : 'Unavailable'}
         />
         <MetricCard
@@ -247,7 +247,7 @@ export default function Finances() {
           value={
             hasInvoices
               ? money(
-                  unpaid.reduce((n, i) => n + amount(i), 0),
+                  sumMoney(unpaid.map(amount)),
                   currency,
                 )
               : '—'

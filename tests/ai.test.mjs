@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import * as jsx from 'react/jsx-runtime';
 import { compile } from './workspace-harness.mjs';
 import { createHandler, localConfig } from '../supabase/functions/assistant/handler.ts';
-import { MockAIProvider, OpenAIProvider, topicFor } from '../supabase/functions/assistant/providers.ts';
+import { MockAIProvider, OpenAIProvider, prepareResponsesProvider, topicFor } from '../supabase/functions/assistant/providers.ts';
 
 const config = { url: 'http://127.0.0.1:54321', anon: 'anonymous', service: 'private' };
 const user = randomUUID(), workspaceId = randomUUID();
@@ -20,7 +20,7 @@ test('Phase 02 only accepts local mock mode, even when keys are configured', asy
     OPENAI_API_KEY: 'fake' };
   const read = overrides => localConfig(key => ({ ...env, ...overrides })[key]);
   assert.ok(read({}));
-  for (const options of [{ DENO_DEPLOYMENT_ID: 'live' }, { SB_REGION: 'eu-west-1' },
+  for (const options of [{ FRELIO_AI_DISABLED: 'true' }, { DENO_DEPLOYMENT_ID: 'live' }, { SB_REGION: 'eu-west-1' },
     { SUPABASE_URL: 'https://hosted.example' }, { FRELIO_AI_PROVIDER: 'openai' }, { SUPABASE_SERVICE_ROLE_KEY: '' }]) {
     assert.equal(read(options), null);
     assert.equal((await createHandler(null)(request())).status, 503);
@@ -131,6 +131,9 @@ test('mobile service pins the original token and discards a late reply on accoun
     } },
   };
   const load = () => compile('services/ai.ts', { '@/config/supabase': { supabase }, expo: { uuid: { v4: randomUUID } } });
+  process.env.EXPO_PUBLIC_DISABLE_ASSISTANT = 'true';
+  assert.equal(load().assistantEnabled,false);
+  delete process.env.EXPO_PUBLIC_DISABLE_ASSISTANT;
   const service = load().createAIService(user, workspaceId);
   await assert.rejects(service.send('Revenue', controller.signal), /Sign in/);
   await assert.rejects(service.history(controller.signal), /Sign in/);
@@ -471,4 +474,15 @@ test('proactive preview uses a direct read and hides details when the account ch
   ui.clear();
   await ui.render();
   assert.ok(!ui.labels.includes('Unique preview'));
+});
+
+test('future provider settings require explicit server selection and never cause traffic',()=>{
+  let calls=0;
+  const make=env=>prepareResponsesProvider(key=>env[key],()=>{calls++;throw Error()});
+  const env={OPENAI_API_KEY:'test',OPENAI_MODEL:'fixture'};
+  assert.equal(make(env),null);
+  assert.throws(()=>make({FRELIO_AI_PROVIDER:'openai'}));
+  assert.equal(make({...env,FRELIO_AI_PROVIDER:'openai',FRELIO_AI_DISABLED:'true'}),null);
+  assert.equal(make({...env,FRELIO_AI_PROVIDER:'openai'}).name,'openai');
+  assert.equal(calls,0);
 });

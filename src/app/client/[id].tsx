@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { View, Linking } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
-import { amount, money } from '@/services/ledger';
+import { sumMoney, amount, money } from '@/services/ledger';
 import { edit, openInvoice, openProject } from '@/services/navigation';
 import {
   Avatar,
@@ -81,7 +81,7 @@ export default function ClientDetail() {
                 end={
                   <T variant="heading">
                     {money(
-                      billed.filter((i) => i.currency === cur).reduce((n, i) => n + amount(i), 0),
+                      sumMoney(billed.filter((i) => i.currency === cur).map(amount)),
                       cur,
                     )}
                   </T>
@@ -92,9 +92,7 @@ export default function ClientDetail() {
                 end={
                   <T>
                     {money(
-                      billed
-                        .filter((i) => i.currency === cur && i.status === 'Sent')
-                        .reduce((n, i) => n + amount(i), 0),
+                      sumMoney(billed.filter((i) => i.currency === cur && i.status === 'Sent').map(amount)),
                       cur,
                     )}
                   </T>

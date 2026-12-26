@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Constants from 'expo-constants';
 import { useWorkspace } from '@/services/workspace';
+import { assistantEnabled } from '@/services/ai';
 import { useAuth } from '@/services/auth';
 import { settings } from '@/services/navigation';
 import {
@@ -36,6 +37,7 @@ export default function ProfileSettings() {
     <Screen detail>
       <Back fallback="/" />
       <Header title="Profile & settings" />
+      {state.recoveryCopy && <Card><T>A recovery copy is on this device. If records are missing, keep the app installed and contact support before making changes.</T></Card>}
       <Card>
         <View style={layout.row}>
           <Avatar name={profile.name} size={60} />
@@ -114,12 +116,13 @@ export default function ProfileSettings() {
           Frelio · Version {Constants.expoConfig?.version ?? '1.0.0'}
         </T>
       </Card>
-      <Card>
+      {assistantEnabled && <Card>
         <Section title="AI usage & plans" />
         <T muted>Open the AI tab and tap your remaining requests to see your allowance, reset date and plan options.</T>
-      </Card>
+      </Card>}
       <Card>
         <Section title="Account" />
+        <Row title="Delete account" onPress={() => settings("delete-account")} />
         {!!user?.email && <T muted variant="small">{user.email}</T>}
         {!!signOutError && <T accessibilityRole="alert" color={p.danger} variant="small">{signOutError}</T>}
         <Button

@@ -1,11 +1,18 @@
-function parseParams(value: string) {
-  return Object.fromEntries(new URLSearchParams(value.replace(/^[?#]/, '')).entries());
-}
-
-export function authParams(url: string) {
-  const [beforeHash, hash = ''] = url.split('#', 2);
-  const query = beforeHash.split('?', 2)[1] ?? '';
-  return { ...parseParams(query), ...parseParams(hash) };
+export function authParams(url: string): Record<string, string> {
+  const invalid = { error: 'Invalid token' };
+  if (url.length > 32768 || url.split('#').length > 2 || /%(?![a-f0-9]{2})/i.test(url)) return invalid;
+  const [beforeHash, hash = ''] = url.split('#');
+  const result: Record<string, string> = Object.create(null);
+  for (const part of [beforeHash.split('?').slice(1).join('?'), hash]) {
+    for (const [key,value] of new URLSearchParams(part)) {
+      if (!callbackKeys.has(key)) continue;
+      if (key in result) return invalid;
+      result[key] = value;
+    }
+  }
+  const groups = [result.code, result.token_hash, result.access_token || result.refresh_token];
+  if (groups.filter(Boolean).length > 1) return invalid;
+  return result;
 }
 
 // Never pass the URL, params or the deduplication key to Metro.

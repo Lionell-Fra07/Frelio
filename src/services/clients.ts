@@ -65,13 +65,22 @@ export async function loadClients(db: Db, userId: string, cache: Workspace) {
   return { workspace, clients, remoteProfile: profile };
 }
 
-export async function writeClient(db: Db, workspace: string, client: Client, action: 'create' | 'edit' | 'delete') {
+export async function writeClient(db: Db, workspace: string, client: Client, action: 'create' | 'edit' | 'delete', previous?: Client) {
   const id = databaseId(workspace, client.id);
   const table = db.from('clients');
+  let revision = '';
+  if(action !== 'create'){
+    const current=await table.select('*').eq('workspace_id',workspace).eq('id',id).maybeSingle();
+    if(current.error)throw current.error;
+    if(!current.data && action==='delete')return client;
+    if(action==='edit' && current.data && JSON.stringify(fields(current.data))===JSON.stringify(fields(client)))return client;
+    if(!previous || !current.data || JSON.stringify(fields(previous))!==JSON.stringify(fields(current.data)))throw new LocalClientConflict();
+    revision=current.data.updated_at;
+  }
   const result = action === 'create'
     ? await table.insert({ ...fields(client), id, workspace_id: workspace }).select(columns).single()
     : await (action === 'delete' ? table.delete() : table.update(fields(client)))
-        .eq('workspace_id', workspace).eq('id', id).select(columns).single();
+        .eq('workspace_id', workspace).eq('id', id).eq('updated_at',revision).select(columns).single();
   if (result.error) {
     if (action === 'delete' && result.error.code === 'PGRST116') {
       // A previous attempt may have deleted the row before the device save failed.
@@ -81,6 +90,7 @@ export async function writeClient(db: Db, workspace: string, client: Client, act
         if (!check.error && !check.data) return client;
       }
     }
+    if(result.error.code==='PGRST116')throw new LocalClientConflict();
     // A timeout can hide a committed insert. Confirm that the retry matches it.
     if (action !== 'create' || result.error.code !== '23505') throw result.error;
     const { data, error } = await table.select(columns).eq('workspace_id', workspace).eq('id', id).single();

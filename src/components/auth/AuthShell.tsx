@@ -1,3 +1,4 @@
+import {router} from 'expo-router';
 import { rise, appear } from '@/components/ui/motion';
 import Animated from 'react-native-reanimated';
 import type { ReactNode } from 'react';
@@ -36,6 +37,10 @@ export function AuthShell({
         </View>
         <Card style={{ gap: 14, padding: 18 }}>{children}</Card>
         {footer}
+        <View style={[layout.row,{justifyContent:'center',gap:18}]}>
+        <Tap label="Privacy policy" onPress={()=>router.push('/legal')} style={{minHeight:44}}><T muted>Privacy policy</T></Tap>
+        <Tap label="Terms of service" onPress={()=>router.push('/legal?page=terms')} style={{minHeight:44}}><T muted>Terms of service</T></Tap>
+        </View>
       </Animated.View>
     </Screen>
   );

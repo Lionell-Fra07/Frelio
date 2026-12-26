@@ -22,6 +22,8 @@ export function SocialLogin({ disabled, setBusy, setError }: {
   const [active, setActive] = useState<Provider | null>(null);
   const [available, setAvailable] = useState<Provider[]>([]);
   useEffect(() => {
+    if (!__DEV__ || process.env.EXPO_PUBLIC_DEV_SOCIAL_AUTH !== 'true' ||
+        /^exps?:/.test(authRedirectUrl())) return;
     const controller = new AbortController();
     enabledProviders(controller.signal).then(settings => {
       setAvailable((Object.keys(providers) as Provider[]).filter(key => settings[key] === true));

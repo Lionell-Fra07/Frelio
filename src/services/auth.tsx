@@ -36,7 +36,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function authRedirectUrl() {
-  return Linking.createURL('auth/callback');
+  const destination = Linking.createURL('auth/callback');
+  return /^(?:exps?|https?):\/\//.test(destination) ? destination : 'frelio://auth/callback';
 }
 
 function friendlyError(error: unknown, fallback = 'Something went wrong. Please try again.') {
@@ -63,6 +64,13 @@ function validateEmail(email: string) {
   return emailPattern.test(email.trim().toLowerCase());
 }
 
+function safeAuthCall<A extends unknown[]>(action: (...args: A) => Promise<AuthResult>) {
+  return async (...args: A): Promise<AuthResult> => {
+    try { return await action(...args); }
+    catch { return { error: 'Could not complete authentication. Check your connection and device storage, then retry.' }; }
+  };
+}
+
 function invalidConfiguration(): AuthResult {
   return { error: 'Authentication is not configured for this build.' };
 }
@@ -72,20 +80,8 @@ function invalidEmail(): AuthResult {
 }
 
 export function isValidCallbackUrl(url: string) {
-  const parsed = Linking.parse(url);
-  const scheme = parsed.scheme?.toLowerCase();
-  const route = [parsed.hostname, parsed.path]
-    .filter(Boolean)
-    .join('/')
-    .replace(/^\/+|\/+$/g, '');
-  if (scheme === 'frelio') return route === 'auth/callback';
-  const callbackPath = route === 'auth/callback' || route.endsWith('/auth/callback');
-  if (scheme === 'exp' || scheme === 'exps') return callbackPath;
-  if (scheme === 'http' || scheme === 'https') {
-    const expected = Linking.parse(authRedirectUrl());
-    return parsed.hostname === expected.hostname && callbackPath;
-  }
-  return false;
+  const base = url.split(/[?#]/, 1)[0];
+  return base === authRedirectUrl();
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -148,6 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const revision = sessionRevision.current;
     void supabase.auth.getSession().then(({ data, error }) => {
       if (active && sessionRevision.current === revision) applySession(error ? null : data.session);
+    }).catch(() => {
+      if (active && sessionRevision.current === revision) applySession(null);
     });
     const {
       data: { subscription },
@@ -168,8 +166,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refresh = (state: AppStateStatus | null) => {
       if (state === 'active') {
         if (__DEV__) console.info('[Frelio auth] app active');
-        client.auth.startAutoRefresh();
-      } else client.auth.stopAutoRefresh();
+        void Promise.resolve(client.auth.startAutoRefresh()).catch(() => {});
+      } else void Promise.resolve(client.auth.stopAutoRefresh()).catch(() => {});
     };
     refresh((AppState.currentState as AppStateStatus | null | undefined) ?? null);
     const subscription = AppState.addEventListener('change', refresh);
@@ -248,7 +246,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshSession = useCallback(async (): Promise<AuthResult> => {
     if (!supabase) return invalidConfiguration();
     const revision = sessionRevision.current;
-    const { data, error } = await supabase.auth.getSession();
+    const result = await supabase.auth.getSession().catch(() => null);
+    if (!result) return {error:'Could not restore your session. Unlock the device and try again.'};
+    const { data, error } = result;
     if (error) return { error: friendlyError(error) };
     if (sessionRevision.current === revision) applySession(data.session);
     return { error: null, user: data.session?.user, session: data.session };
@@ -269,12 +269,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (session) return { type: 'verified', error: null };
       return { type: 'none', error: 'This link was already opened. Sign in or request a new link.' };
     }
-    const recovery = params.type === 'recovery';
+    if (!__DEV__ && authRedirectUrl().startsWith('frelio:') && !params.code) {
+      return { type:'none', error:'Request a new email and open it on this device.' };
+    }
+    let recovery = params.type === 'recovery';
     try {
       let result;
       if (params.code) {
         if (__DEV__) console.info('[Frelio auth] exchange start');
         result = await supabase.auth.exchangeCodeForSession(params.code);
+        recovery ||= 'redirectType' in result.data && result.data.redirectType === 'recovery';
       } else if (params.access_token && params.refresh_token) {
         if (__DEV__) console.info('[Frelio auth] exchange start');
         result = await supabase.auth.setSession({
@@ -291,9 +295,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           token_hash: params.token_hash,
           type: params.type as EmailOtpType,
         });
-      } else if (recovery && session) {
-        setRecoveryPending(true);
-        return { type: 'recovery', error: null };
       } else {
         return { type: 'none', error: 'This authentication link has expired or is incomplete.' };
       }
@@ -319,12 +320,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading: status === 'loading',
       recoveryPending,
       incomingUrl,
-      signUp,
-      signIn,
-      signOut,
-      resendVerificationEmail,
-      resetPasswordForEmail,
-      updatePassword,
+      signUp: safeAuthCall(signUp),
+      signIn: safeAuthCall(signIn),
+      signOut: safeAuthCall(signOut),
+      resendVerificationEmail: safeAuthCall(resendVerificationEmail),
+      resetPasswordForEmail: safeAuthCall(resetPasswordForEmail),
+      updatePassword: safeAuthCall(updatePassword),
       refreshSession,
       handleAuthUrl,
       clearRecovery: () => setRecoveryPending(false),

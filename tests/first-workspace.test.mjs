@@ -138,17 +138,12 @@ test('new personal account resumes setup, creates linked work and retains prefer
   assert.equal(clean.ctx.state.preferences.appearance, 'System');
 });
 
-test('local recovery email changes password and cannot be reused', local, async t => {
-  const { db, account, query } = await localStack(t);
-  const { credentials, user } = await account();
-  await query(db.auth.signOut());
-  // Simulate Expo Go on a LAN address. Never follow the redirect with credentials.
-  await query(db.auth.resetPasswordForEmail(credentials.email, { redirectTo: 'exp://192.0.2.1:8082/--/auth/callback' }));
+async function recoveryTarget(email) {
   const inbox = 'http://127.0.0.1:54324/api/v1';
   let message;
   for (let i = 0; i < 30 && !message; i++) {
-    const result = await (await fetch(inbox + '/search?query=' + encodeURIComponent('to:' + credentials.email))).json();
-    message = result.messages?.find(m => m.To.some(to => to.Address === credentials.email));
+    const result = await (await fetch(inbox + '/search?query=' + encodeURIComponent('to:' + email))).json();
+    message = result.messages?.find(m => m.To.some(to => to.Address === email));
     if (!message) await delay(100);
   }
   assert.ok(message, 'No local recovery email received');
@@ -158,10 +153,46 @@ test('local recovery email changes password and cannot be reused', local, async 
   assert.ok(link, 'Missing recovery link');
   const target = new URL(link);
   assert.ok(['localhost', '127.0.0.1'].includes(target.hostname) && target.port === '54321');
+  return 'http://127.0.0.1:54321' + target.pathname + target.search;
+}
+
+test('installed-app PKCE reset returns to the exact native route and consumes the verifier once', local, async t => {
+  const { account, query } = await localStack(t);
+  const { credentials, user } = await account();
+  const native = createClient('http://127.0.0.1:54321', process.env.FRELIO_LOCAL_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce' },
+  });
+  const redirectTo = 'frelio://auth/callback';
+  await query(native.auth.resetPasswordForEmail(credentials.email, { redirectTo }));
+  const response = await fetch(await recoveryTarget(credentials.email), { redirect: 'manual' });
+  const destination = new URL(response.headers.get('location'));
+  assert.ok(destination.href.split(/[?#]/)[0] === redirectTo, 'Unexpected recovery destination');
+  const code = destination.searchParams.get('code');
+  assert.ok(code && !destination.hash.includes('access_token'), 'PKCE code required');
+  const exchanged = await query(native.auth.exchangeCodeForSession(code));
+  assert.equal(exchanged.user.id, user.id);
+  assert.equal(exchanged.redirectType, 'recovery');
+  const password = randomUUID() + 'Aa1!';
+  await query(native.auth.updateUser({ password }));
+  await query(native.auth.signOut());
+  assert.ok((await native.auth.exchangeCodeForSession(code)).error);
+  assert.ok((await native.auth.signInWithPassword(credentials)).error);
+  const login = await query(native.auth.signInWithPassword({ email: credentials.email, password }));
+  assert.equal(login.user.id, user.id);
+});
+
+test('local recovery email changes password and cannot be reused', local, async t => {
+  const { db, account, query } = await localStack(t);
+  const { credentials, user } = await account();
+  await query(db.auth.signOut());
+  // Simulate Expo Go on a LAN address. Never follow the redirect with credentials.
+  await query(db.auth.resetPasswordForEmail(credentials.email, { redirectTo: 'exp://192.0.2.1:8082/--/auth/callback' }));
+  const target = await recoveryTarget(credentials.email);
   const verify = async () => {
-    const response = await fetch('http://127.0.0.1:54321' + target.pathname + target.search, { redirect: 'manual' });
+    const response = await fetch(target, { redirect: 'manual' });
     const destination = new URL(response.headers.get('location'));
-    t.diagnostic('Local recovery redirect protocol: ' + destination.protocol + ' host: ' + destination.host);
+    assert.ok(destination.href.split(/[?#]/)[0] === 'frelio://auth/callback',
+      'Unlisted redirect must fall back to Frelio, never loopback or an arbitrary Expo host');
     return new URLSearchParams(destination.hash.slice(1));
   };
   const params = await verify();

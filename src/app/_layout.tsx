@@ -3,8 +3,8 @@ import { feedback } from '@/components/ui/feedback';
 import { Icon } from '@/components/ui/Icon';
 import { motion, shadows } from '@/constants/theme';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, ScrollView } from 'react-native';
 import { router, Stack, usePathname, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -19,6 +19,28 @@ import { useDarkMode, usePalette } from '@/hooks/use-theme';
 import { Button, Skeleton, T, layout } from '@/components/ui/primitives';
 import { Wordmark } from '@/components/navigation/WorkspaceNav';
 export const unstable_settings = { anchor: '(tabs)' };
+function Recovery() {
+  const {recoverCache, retry}=useWorkspace();
+  const {signOut}=useAuth();
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  async function run(action:()=>Promise<string|null>){
+    if(busy)return;
+    setBusy(true);
+    try {setMessage(await action()??'')} catch {setMessage('Could not complete the request. Please retry.')}
+    finally {setBusy(false)}
+  }
+  return <ScrollView contentContainerStyle={{gap:16}}>
+    <T variant="heading">Couldn’t open your workspace</T>
+    <T>Unlock your device and check available storage, then retry. If this continues, save a separate copy on this device and reopen with synced personal records.</T>
+    <T>Demo data and unsynced edits will stay in the recovery copy. Recovery may require support and is not guaranteed. Do not uninstall.</T>
+    {!!message && <T accessibilityRole="alert">{message}</T>}
+    <Button label="Retry" disabled={busy} onPress={retry}/>
+    <Button label="Keep copy and reopen" disabled={busy} onPress={()=>run(recoverCache)}/>
+    <Button label="Sign out" disabled={busy} onPress={()=>run(async()=>(await signOut()).error)}/>
+  </ScrollView>;
+}
+
 function Navigation() {
   const { status, recoveryPending, incomingUrl, session } = useAuth(),
     { ready, loadError, saveError, notice, noticeId, noticeKind, retry } = useWorkspace(),
@@ -64,8 +86,7 @@ function Navigation() {
     }
   }, [fontError, loaded, needsCallback, onCallback, pathname, ready, recoveryPending, status]);
   if (
-    !needsCallback &&
-    !onCallback &&
+    ((!needsCallback && !onCallback) || (loadError && status === 'authenticated')) &&
     (status === 'loading' || (status === 'authenticated' && !ready) || (!loaded && !fontError))
   )
     return (
@@ -79,12 +100,7 @@ function Navigation() {
         }}
       >
         <Wordmark />
-        {loadError ? (
-          <>
-            <T>Frelio couldn’t open your local workspace.</T>
-            <Button label="Retry" onPress={retry} />
-          </>
-        ) : (
+        {loadError ? <Recovery/> : (
           <Skeleton
             label={status === 'loading' ? 'Checking your session…' : 'Opening your workspace…'}
           />
@@ -120,6 +136,7 @@ function Navigation() {
         <Stack.Protected guard={status !== 'authenticated'}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
+        <Stack.Screen name="legal" />
         <Stack.Screen name="auth/callback" />
         <Stack.Screen name="reset-password" />
       </Stack>

@@ -19,7 +19,8 @@ function localBackend() {
   }
 }
 
-export const assistantEnabled = typeof __DEV__ !== 'undefined' && __DEV__ && localBackend();
+export const assistantEnabled = typeof __DEV__ !== 'undefined' && __DEV__ &&
+  process.env.EXPO_PUBLIC_DISABLE_ASSISTANT !== 'true' && localBackend();
 
 export interface Conversation {
   id: string;

@@ -46,6 +46,7 @@ export function localConfig(env: (key: string) => string | undefined): Config | 
     !url ||
     !anon ||
     !service ||
+    env('FRELIO_AI_DISABLED') === 'true' ||
     env('DENO_DEPLOYMENT_ID') ||
     !['', 'local'].includes(env('SB_REGION') ?? '') ||
     !['http://kong:8000', 'http://supabase_kong_Frelio:8000', 'http://127.0.0.1:54321'].includes(url) ||

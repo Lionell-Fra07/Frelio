@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useWorkspace } from '@/services/workspace';
-import { money, amount, series, type Period } from '@/services/ledger';
+import { sumMoney, money, amount, series, type Period } from '@/services/ledger';
 import { usePalette } from '@/hooks/use-theme';
 import {
   Avatar,
@@ -125,7 +125,7 @@ export default function HomeScreen() {
                 invoicesLoading || invoicesError
                   ? '—'
                   : money(
-                      unpaid.reduce((n, i) => n + amount(i), 0),
+                      sumMoney(unpaid.map(amount)),
                       profile.currency,
                     )
               }
@@ -163,10 +163,7 @@ export default function HomeScreen() {
                   expensesLoading || expensesError
                     ? '—'
                     : money(
-                        series(records, profile.currency, 'This month').reduce(
-                          (n, v) => n + v.expense,
-                          0,
-                        ),
+                        sumMoney(series(records, profile.currency, 'This month').map(v=>v.expense)),
                         profile.currency,
                       )
                 }

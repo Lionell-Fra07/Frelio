@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect, Path, Circle, Line } from 'react-native-svg';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useWorkspace } from '@/services/workspace';
-import { series, money, periods, type Period } from '@/services/ledger';
+import { sumMoney, iso, series, money, periods, type Period } from '@/services/ledger';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/fields';
 import { T, Tap, layout, Row } from '@/components/ui/primitives';
@@ -23,15 +23,18 @@ export function RevenueChart({
 }) {
   const { records, profile } = useWorkspace(),
     [open, setOpen] = useState(false);
+  const today=iso();
   const data = useMemo(
-    () => series(records, profile.currency, period),
-    [records, profile.currency, period],
+    () => series(records, profile.currency, period,new Date(today+"T12:00:00")),
+    [records, profile.currency, period,today],
   );
   const gradient = useId().replace(/[^a-zA-Z0-9]/g, '') + 'fill';
   const chartKey =
     period + data.map((v) => [v.from, v.income, expenses ? v.expense : ''].join('/')).join('|');
-  const total = data.reduce((sum, v) => sum + v.income, 0);
+  const total = sumMoney(data.map(v=>v.income));
   const peak = Math.max(...data.map((v) => Math.max(v.income, expenses ? v.expense : 0)), 1);
+  if (!Number.isFinite(peak) || !Number.isFinite(total))
+    return <T accessibilityRole="alert">This chart exceeds the supported amount range.</T>;
   const closed = series(records, profile.currency, '3 months').slice(0, 2);
   const change =
     closed[0].income > 0 && closed[1].income > 0

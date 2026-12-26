@@ -1,4 +1,6 @@
 import { ExpenseConflict, loadExpenses, writeExpense } from './expenses';
+import { parseWorkspace } from './workspace-cache';
+import { seal, unseal, forgetWorkspaceKey } from './protected-storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { currencies } from '@/types/workspace';
@@ -18,7 +20,9 @@ type Context = {
   records: Records;
   profile: Profile;
   ready: boolean;
+  eraseLocal: (ownerId:string)=>Promise<void>;
   loadError: boolean;
+  recoverCache: () => Promise<string | null>;
   saveError: boolean;
   expensesLoading: boolean;
   expensesError: string;
@@ -100,11 +104,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     scope.current = request;
     return () => { request.active = false; };
   }, [userId, state.mode]);
-  const [loadError, setLoadError] = useState(false);
+  const [failedOwner, setFailedOwner] = useState<string>();
+  const loadError = !!userId && failedOwner === userId && !ready;
+  const lastQueued = useRef(new Map<string,object>());
+  const [,refreshDate] = useState(0);
+  useEffect(()=>{
+    if(!userId) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const schedule=()=>{
+      const remaining=86400000-((Date.now()+7200000)%86400000);
+      timeout=setTimeout(()=>{refreshDate(n=>n+1);schedule()},remaining+100);
+    };
+    schedule();
+    return ()=>clearTimeout(timeout);
+  },[userId]);
   const [saveError, setSaveError] = useState(false);
   const [attempt, retry] = useState(0);
   const [saveAttempt, retrySave] = useState(0);
   const [notice, setNotice] = useState({ value: '', seq: 0, kind: 'info' as NoticeKind });
+  const erased = useRef(new Set<string>());
   const queue = useRef(Promise.resolve());
   const latestState = useRef(state);
   useLayoutEffect(() => { latestState.current = state; }, [state]);
@@ -114,7 +132,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     while (active()) {
       const before = latestState.current;
       const next = edit(before);
-      const save = queue.current.then(() => AsyncStorage.setItem(keyFor(ownerId), JSON.stringify(next)));
+      const save = queue.current.then(async () => {
+        const slot = keyFor(ownerId);
+        if (!erased.current.has(ownerId)) await AsyncStorage.setItem(slot, await seal(slot, JSON.stringify(next)));
+      });
       queue.current = save.catch(() => {});
       await save;
       if (!active()) return;
@@ -122,6 +143,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       latestState.current = next;
       update(next);
       return;
+    }
+  }
+  async function recoverCache() {
+    if (!userId || !loadError) return 'Retry opening the account first.';
+    const key=keyFor(userId), backup=key+'.recovery', request=scope.current;
+    const task=queue.current.then(async()=>{
+      if(!request.active || erased.current.has(userId)) throw Error();
+      const original=await AsyncStorage.getItem(key);
+      if(original==null)throw Error();
+      // Never replace a previous recovery copy, even after an interrupted restore.
+      const existing=await AsyncStorage.getItem(backup);
+      if(existing==null) await AsyncStorage.setItem(backup,await seal(key,original,backup));
+      const copy=await AsyncStorage.getItem(backup);
+      if(copy==null||await unseal(key,copy,backup)!==original)throw Error();
+      const fresh={...initialWorkspace(), recoveryCopy:true, useProfileCurrency:true,
+        syncedSections:['profile','business','invoicing']};
+      const sealed=await seal(key,JSON.stringify(fresh));
+      if(await AsyncStorage.getItem(key)!==original||!request.active||erased.current.has(userId))throw Error();
+      await AsyncStorage.setItem(key,sealed);
+    });
+    queue.current=task.catch(()=>{});
+    try {
+      await task;
+      if(request.active)retry(n=>n+1);
+      return null;
+    } catch {
+      return 'Could not verify a recovery copy. Free space, unlock the device or contact support. Keep the app installed.';
     }
   }
   const currentUser = useEffectEvent(() => user);
@@ -138,6 +186,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setInvoiceSync(undefined);
         setExpenseSync(undefined);
         setOwner(null);
+        setNotice(n => ({...n,value:''}));
       });
       return () => {
         active = false;
@@ -145,6 +194,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     const key = keyFor(userId);
     queue.current.then(() => AsyncStorage.getItem(key))
+      .then(raw => raw == null ? null : unseal(key, raw))
       .then((raw) => {
         if (!active) return;
         let next = hydrateWorkspace(initialWorkspace(), user);
@@ -152,48 +202,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         // the user explicitly saves invoicing settings.
         next.useProfileCurrency = true;
         next.syncedSections = ['profile', 'business', 'invoicing'];
-        if (raw) {
-          const saved = JSON.parse(raw) as Workspace;
-          if (
-            saved.version !== 1 ||
-            !saved.demo ||
-            !saved.personal ||
-            !saved.preferences ||
-            !saved.profile ||
-            !saved.demoProfile ||
-            !['demo', 'personal'].includes(saved.mode)
-          )
-            throw Error('Invalid workspace');
-          for (const records of [saved.demo, saved.personal]) {
-            if (
-              ![
-                records.clients,
-                records.projects,
-                records.invoices,
-                records.expenses,
-                records.activity,
-              ].every(Array.isArray)
-            )
-              throw Error('Invalid records');
-          }
-          next = hydrateWorkspace(saved, user);
-        }
+        if (raw !== null) next = hydrateWorkspace(parseWorkspace(raw), user);
         update(next);
         setSync(undefined);
         setProjectSync(undefined);
         setInvoiceSync(undefined);
         setExpenseSync(undefined);
         setOwner(userId);
-        setLoadError(false);
+        setFailedOwner(undefined);
+        setSaveError(false);
       })
       .catch(() => {
-        if (active) setLoadError(true);
+        if (active) setFailedOwner(userId);
       });
     return () => {
       active = false;
     };
   }, [attempt, userId]);
 
+  const profileRevision=useRef('');
   const cachedWorkspace = useEffectEvent(() => state);
   useEffect(() => {
     if (!userId || !ready) return;
@@ -203,6 +230,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!supabase || !userId) throw Error('Client workspace unavailable');
       const { clients, workspace, remoteProfile: row } = await loadClients(supabase, userId, cache);
       if (!active) return;
+      profileRevision.current=row?.updated_at??'';
       update(s => {
         const personal = replaceClients(s.personal, clients);
         // Prior to import, missing clients are conflicts, not confirmed deletions.
@@ -327,9 +355,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!ready || !userId) return;
     let latest = true;
     const key = keyFor(userId);
+    const token = {};
+    lastQueued.current.set(key, token);
     queue.current = queue.current.then(async () => {
+      if (lastQueued.current.get(key) !== token) return;
+      lastQueued.current.delete(key);
       try {
-        await AsyncStorage.setItem(key, JSON.stringify(state));
+        if (!erased.current.has(userId)) await AsyncStorage.setItem(key, await seal(key, JSON.stringify(state)));
         if (latest) setSaveError(false);
       } catch {
         if (latest) setSaveError(true);
@@ -436,7 +468,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       let saved = client;
       if (state.mode === 'personal') {
         if (!supabase || !state.clientWorkspaceId) return 'Reload your workspace and retry.';
-        saved = await writeClient(supabase, state.clientWorkspaceId, client, action);
+        saved = await writeClient(supabase, state.clientWorkspaceId, client, action,state.personal.clients.find(c=>c.id===client.id));
         deleted = action === 'delete';
       }
       if (!request.active) return 'The workspace changed.';
@@ -456,7 +488,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           action === 'create' ? 'Client added' : 'Client updated');
       }
       return null;
-    } catch {
+    } catch(error) {
+      if(error instanceof LocalClientConflict)return 'This client changed elsewhere. Refresh and review before saving.';
       if (deleted) return 'Client deleted in the cloud. Free device storage and retry to finish unlinking local records.';
       return action === 'delete' ? 'Could not delete this client. Check your connection and retry.'
         : 'Could not save this client. Check your connection and retry.';
@@ -546,10 +579,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         invoice_notes: value.invoiceNotes, payment_terms_days: Number(value.terms) };
     request.saving = true;
     try {
-      const { error } = await supabase.from('profiles').update(fields)
-        .eq('id', userId).eq('workspace_id', state.clientWorkspaceId).select('id').single();
-      if (error) throw error;
+      const { error,data } = await supabase.from('profiles').update(fields).eq('updated_at',profileRevision.current)
+        .eq('id', userId).eq('workspace_id', state.clientWorkspaceId).select('updated_at').maybeSingle();
+      if(error)throw error;
       if (!request.active) return 'The workspace changed.';
+      if(!data)return 'Settings changed elsewhere. Refresh your workspace and review before saving.';
+      profileRevision.current=data.updated_at;
       if (section === 'setup') return null;
       update(s => ({
         ...s, profile: { ...value, name: value.name.trim() },
@@ -616,12 +651,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         profile: visible.mode === 'demo' ? visible.demoProfile : visible.profile,
         ready,
         loadError,
-        saveError,
+        recoverCache,
+        saveError: ready && !!userId && saveError,
+        eraseLocal: async ownerId=>{
+          erased.current.add(ownerId);
+          await queue.current;
+          await AsyncStorage.multiRemove([keyFor(ownerId),keyFor(ownerId)+'.recovery']);
+          await forgetWorkspaceKey(keyFor(ownerId));
+        },
         update,
         change,
         saveProfile,
         finishIntroduction,
-        notice: notice.value,
+        notice: ready && userId ? notice.value : '',
         noticeKind: notice.kind,
         noticeId: notice.seq,
         refreshWorkspace: () => {

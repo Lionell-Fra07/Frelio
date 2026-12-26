@@ -279,3 +279,20 @@ test('reopening a consumed confirmation does not exchange twice or strand the si
   assert.equal(a.calls, 1);
   assert.equal(a.screen, '/');
 });
+
+test('a different Expo host, repeated credentials or malformed link never starts an exchange', async t => {
+  const a = await app(t);
+  await a.render(() => a.boot.resolve(response(null)));
+  for (const raw of [signup.replace('127.0.0.1', '192.0.2.5'), signup + '&type=recovery', signup + '&code=x', signup + '&bad=%ZZ']) {
+    await act(async () => assert.ok((await a.auth.handleAuthUrl(raw)).error));
+  }
+  assert.equal(a.calls, 0);
+});
+
+test('PKCE recovery without a type in the URL honors the verified redirect type', async t => {
+  const a = await app(t, { path: '/auth/callback', link: launch + 'auth/callback?code=opaque' });
+  await a.render(() => a.boot.resolve(response(null)));
+  await a.render(() => a.exchange.resolve({ data: { session: confirmed, redirectType: 'recovery' }, error: null }));
+  assert.equal(a.screen, '/reset-password');
+  assert.equal(a.calls, 1);
+});
