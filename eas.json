@@ -23,6 +23,22 @@
         "EXPO_PUBLIC_DEV_SOCIAL_AUTH": "false"
       }
     },
+    "beta-apk": {
+      "distribution": "internal",
+      "environment": "preview",
+      "developmentClient": false,
+      "autoIncrement": true,
+      "android": { "buildType": "apk", "credentialsSource": "remote" },
+      "env": {
+        "EXPO_NO_DOTENV": "1",
+        "EXPO_PUBLIC_APP_ENV": "preview",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://glrvpyvyiprhsfyhuhzh.supabase.co",
+        "FRELIO_APPROVED_HOST": "glrvpyvyiprhsfyhuhzh.supabase.co",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "frelioapp@gmail.com",
+        "EXPO_PUBLIC_DISABLE_ASSISTANT": "true",
+        "EXPO_PUBLIC_DEV_SOCIAL_AUTH": "false"
+      }
+    },
     "beta": {
       "distribution": "store",
       "environment": "preview",

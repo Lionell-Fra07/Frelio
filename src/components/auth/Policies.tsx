@@ -24,7 +24,7 @@ const documents = {
     ],
     [
       'On this device',
-      'The app keeps a session and an account-specific workspace cache. Demo records, activity and some preferences are local. Sign-out ends access in the app but may retain local records so unsynced work survives. Protect the device and its backups. Do not share an unlocked device.',
+      'The installed app keeps a session and account-specific cache. Sign-out may retain local records so unsynced work survives. The browser beta keeps sessions and workspace data in memory and stores a temporary email verification value. Reloading can lose unsynced work. Protect the device and its backups. Do not share an unlocked device.',
     ],
     [
       'Assistant and feedback',

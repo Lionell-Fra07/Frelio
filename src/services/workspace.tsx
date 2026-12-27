@@ -1,8 +1,9 @@
 import { ExpenseConflict, loadExpenses, writeExpense } from './expenses';
 import { parseWorkspace } from './workspace-cache';
-import { seal, unseal, forgetWorkspaceKey } from './protected-storage';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { seal, unseal, forgetWorkspaceKey, browserWorkspace } from './protected-storage';
+import DeviceStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { currencies } from '@/types/workspace';
 import type { Activity, Client, Expense, Invoice, Profile, Project, Records, Workspace } from '@/types/workspace';
 import { supabase } from '@/config/supabase';
@@ -76,6 +77,7 @@ function hydrateWorkspace(workspace: Workspace, user: { email?: string; user_met
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const AsyncStorage = useMemo(() => Platform?.OS === 'web' && userId ? browserWorkspace() : DeviceStorage, [userId]);
   const [state, update] = useState(() => initialWorkspace());
   const [owner, setOwner] = useState<string | null>();
   const ready = owner === userId;
@@ -128,7 +130,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => { latestState.current = state; }, [state]);
   // Serialize checkpoints with normal device saves. Rebase if unrelated local
   // records changed while storage was writing. Never publish an uncommitted edit.
-  async function checkpoint(ownerId: string, edit: Edit, active: () => boolean) {
+  const checkpoint = useCallback(async (ownerId: string, edit: Edit, active: () => boolean) => {
     while (active()) {
       const before = latestState.current;
       const next = edit(before);
@@ -144,7 +146,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       update(next);
       return;
     }
-  }
+  }, [AsyncStorage]);
   async function recoverCache() {
     if (!userId || !loadError) return 'Retry opening the account first.';
     const key=keyFor(userId), backup=key+'.recovery', request=scope.current;
@@ -218,7 +220,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [attempt, userId]);
+  }, [attempt, userId, AsyncStorage]);
 
   const profileRevision=useRef('');
   const cachedWorkspace = useEffectEvent(() => state);
@@ -298,7 +300,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         error: conflict ? error.message : 'Could not sync projects. Check your connection and device storage, then retry.' });
     });
     return () => { active = false; };
-  }, [personalMode, clientAttempt, ready, userId, current, clientsError, projectsLoading]);
+  }, [personalMode, clientAttempt, ready, userId, current, clientsError, projectsLoading, checkpoint]);
   useEffect(() => {
     if (!personalMode || !ready || !userId || projectsLoading || projectsError || !invoicesLoading) return;
     const cache = cachedWorkspace();
@@ -324,7 +326,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         : 'Could not sync invoices. Check your connection and device storage, then retry.' });
     });
     return () => { active = false; };
-  }, [personalMode, ready, userId, clientAttempt, projectsLoading, projectsError, invoicesLoading]);
+  }, [personalMode, ready, userId, clientAttempt, projectsLoading, projectsError, invoicesLoading, checkpoint]);
   useEffect(() => {
     if (!personalMode || !ready || !userId || projectsLoading || projectsError || !expensesLoading) return;
     const cache = cachedWorkspace();
@@ -350,7 +352,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         : 'Could not sync expenses. Check your connection and device storage, then retry.' });
     });
     return () => { active = false; };
-  }, [personalMode, ready, userId, clientAttempt, projectsLoading, projectsError, expensesLoading]);
+  }, [personalMode, ready, userId, clientAttempt, projectsLoading, projectsError, expensesLoading, checkpoint]);
   useEffect(() => {
     if (!ready || !userId) return;
     let latest = true;
@@ -370,7 +372,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       latest = false;
     };
-  }, [state, ready, saveAttempt, userId]);
+  }, [state, ready, saveAttempt, userId, AsyncStorage]);
   useEffect(() => {
     if (!notice.value) return;
     const t = setTimeout(() => setNotice((n) => ({ ...n, value: '' })), 2600);

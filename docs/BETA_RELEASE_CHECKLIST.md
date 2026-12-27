@@ -2,6 +2,8 @@
 
 **Hold external distribution.** All boxes below require fresh evidence for the candidate. This is a runbook. No build, deployment or publication is authorized by this document. Store guidance checked 22 December 2026. Recheck the linked official rules and console warnings on release day.
 
+[FR-BETA-001](FR-BETA-001.md) closed 27 December 2026. Physical iPhone signup, email confirmation, automatic dashboard entry and active navigation passed. Browser modes were unconfirmed. WebKit separately verified fresh-context entry and sign-in after reload. Temporary access was removed. This result does not clear the broader release gates.
+
 ## 1 · Founder and privacy decisions
 
 - [ ] Name a release owner, incident lead, database operator and monitored support inbox with backup coverage. Approve eligibility, test dates, data limits and the [tester guide](BETA_TESTER_GUIDE.md). Use fictional business records even in the initial cohort. Treat sign-up details as personal information.

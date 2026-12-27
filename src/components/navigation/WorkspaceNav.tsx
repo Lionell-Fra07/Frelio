@@ -2,7 +2,7 @@ import { useSolidSurface } from '@/hooks/use-solid-surface';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { BlurView } from 'expo-blur';
+import { BlurView } from '@/components/ui/SurfaceBlur';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { feedback } from '@/components/ui/feedback';
 import { useDockGesture } from './useDockGesture';
@@ -299,7 +299,11 @@ function DockSurface({
               />
             ))}
           </View>
-          {/* Touches go to one surface. The real tabs remain focusable for keyboard and VoiceOver. */}
+          {/* Browser taps go directly to the accessible buttons. Native keeps the drag surface. */}
+          {Platform.OS === 'web' ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}
+              onLayout={({ nativeEvent }) => measured.set(nativeEvent.layout.width)} />
+          ) : (
           <View style={StyleSheet.absoluteFill} accessible={false} collapsable={false}>
             <GestureDetector gesture={lens.gesture} touchAction="none">
               <View
@@ -312,6 +316,7 @@ function DockSurface({
               />
             </GestureDetector>
           </View>
+          )}
         </View>
       </View>
     </View>

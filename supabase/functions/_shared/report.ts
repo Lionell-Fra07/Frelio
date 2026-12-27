@@ -99,7 +99,7 @@ export const isDay = (v: unknown): v is string =>
 export const uuid = (v: unknown): v is string =>
   typeof v === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 const text = (v: unknown, max = 320) =>
-  typeof v === 'string' && v.length <= max && !/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(v);
+  typeof v === 'string' && v.length <= max && !/[^\x20-\uffff]|[\u202a-\u202e\u2066-\u2069]/.test(v);
 export function scopeOf(value: unknown): Scope {
   const s = value as Scope;
   if (

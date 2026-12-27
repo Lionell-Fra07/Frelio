@@ -208,7 +208,7 @@ test('mobile tabs preserve navigation events, haptics and accessibility fallback
       isGlassEffectAPIAvailable: () => native,
       isLiquidGlassAvailable: () => true,
     },
-    'expo-blur': {
+    '@/components/ui/SurfaceBlur': {
       BlurView: () => {
         surface = 'blur';
         return null;

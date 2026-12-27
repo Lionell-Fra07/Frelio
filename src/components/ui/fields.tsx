@@ -1,5 +1,5 @@
 import { useMotionPreference } from '@/hooks/use-motion-preference';
-import { BlurView } from 'expo-blur';
+import { BlurView } from '@/components/ui/SurfaceBlur';
 import { useSolidSurface } from '@/hooks/use-solid-surface';
 import { useState, type ReactNode } from 'react';
 import {

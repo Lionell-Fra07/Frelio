@@ -38,7 +38,9 @@ export default function SignUp() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Bring your clients, projects and invoices together."
+      subtitle={process.env.EXPO_PUBLIC_APP_ENV === 'preview'
+        ? 'Use your invited email address. Open the confirmation link in this same app or browser.'
+        : 'Bring your clients, projects and invoices together.'}
       footer={<AuthFooter prompt="Already have an account?" action="Sign in" onPress={() => router.push('/sign-in' as Href)} />}
     >
       <SocialLogin disabled={loading} setBusy={setSocialBusy} setError={setError} />

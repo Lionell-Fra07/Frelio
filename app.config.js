@@ -6,6 +6,7 @@ module.exports = ({ config }) => {
   const expected = {
     development: 'development',
     preview: 'preview',
+    'beta-apk': 'preview',
     beta: 'preview',
     production: 'production',
   };
@@ -14,9 +15,11 @@ module.exports = ({ config }) => {
   }
   if (target && target !== 'development') {
     const host = env.FRELIO_APPROVED_HOST;
+    const betaHost = 'glrvpyvyiprhsfyhuhzh.supabase.co';
     const key = env.EXPO_PUBLIC_SUPABASE_KEY || env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if (
       !['preview', 'production'].includes(target) ||
+      (target === 'preview') !== (host === betaHost) ||
       !/^[a-z0-9]{20}\.supabase\.co$/.test(host ?? '') ||
       env.EXPO_PUBLIC_SUPABASE_URL !== 'https://' + host ||
       !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key ?? '') ||
@@ -29,6 +32,9 @@ module.exports = ({ config }) => {
     if (profile && !/^[^\s@?#]+@[^\s@?#]+\.[^\s@?#]+$/.test(env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '')) {
       throw Error('Set a monitored beta support address.');
     }
+  }
+  if (env.FRELIO_WEB_BETA === '1' && target === 'preview') {
+    return { ...config, web: { ...config.web, output: 'single' } };
   }
   return config;
 };

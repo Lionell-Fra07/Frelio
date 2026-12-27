@@ -25,11 +25,16 @@ const supabaseUrl = readSupabaseUrl(process.env.EXPO_PUBLIC_SUPABASE_URL);
 // Keep compatibility with the existing local .env while supporting the example name.
 const supabasePublishableKey =
   process.env.EXPO_PUBLIC_SUPABASE_KEY?.trim() || process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
-// A production-mode bundle outside a named release environment stays disconnected.
-const allowedEnvironment = !release ||
-  (['preview', 'production'].includes(process.env.EXPO_PUBLIC_APP_ENV ?? '') &&
-    /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(supabaseUrl ?? '') &&
-    /^sb_publishable_[A-Za-z0-9_-]+$/.test(supabasePublishableKey ?? ''));
+// Validate the bundled URL independently of the build machine's approved host.
+const target = process.env.EXPO_PUBLIC_APP_ENV;
+const betaUrl = 'https://glrvpyvyiprhsfyhuhzh.supabase.co';
+const hosted = /^sb_publishable_[A-Za-z0-9_-]+$/.test(supabasePublishableKey ?? '');
+const allowedEnvironment =
+  (target === 'preview' && hosted && supabaseUrl === betaUrl) ||
+  (target === 'production' && release && hosted && supabaseUrl !== betaUrl &&
+    /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(supabaseUrl ?? '')) ||
+  (!release && (!target || target === 'development') &&
+    /^http:\/\/(localhost|127\.0\.0\.1|(?:10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+):54321\/?$/.test(supabaseUrl ?? ''));
 const authStorage = typeof localStorage === 'undefined' ? undefined : sessionStorageAdapter(localStorage);
 
 export const supabase =

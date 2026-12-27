@@ -86,7 +86,7 @@ async function parse(request: Request, signal: AbortSignal) {
     typeof s === 'string' &&
     s.length <= max &&
     !/[\ud800-\udfff]/u.test(s) &&
-    !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(s);
+    !/[^\t\n\r\x20-\uffff]/.test(s);
   switch (body.action) {
     case 'brief':
       keys.push('tool');

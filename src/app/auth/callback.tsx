@@ -16,6 +16,13 @@ export default function AuthCallback() {
   const [waiting, setWaiting] = useState(true);
   const [complete, setComplete] = useState(false);
   const [error, setError] = useState('');
+  // Router may restore the initial fragment while hydrating the route.
+  useEffect(() => {
+    if (!error && !complete) return;
+    if (typeof window !== 'undefined' && window.location?.pathname === '/auth/callback') {
+      window.history.replaceState(window.history.state, '', '/auth/callback');
+    }
+  }, [error, complete]);
   useEffect(() => {
     if (__DEV__) console.info('[Frelio auth] callback reached');
   }, []);
@@ -34,6 +41,9 @@ export default function AuthCallback() {
       return;
     }
     handled.current = callback.key;
+    if (typeof window !== 'undefined' && window.location?.pathname === '/auth/callback') {
+      window.history.replaceState(window.history.state, '', '/auth/callback');
+    }
     if (__DEV__) console.info('[Frelio auth] payload', callback.kind);
     setWaiting(false);
     setComplete(false);
@@ -52,10 +62,12 @@ export default function AuthCallback() {
     return () => clearTimeout(timer);
   }, [complete, ready, recoveryPending, session, status]);
   return (
-    <AuthShell title="Finishing up" subtitle="Frelio is securely completing your authentication request.">
+    <AuthShell title={error ? 'Finish signing in' : 'Finishing up'}
+      subtitle={error ? 'Choose the next step for your email link.' : 'Frelio is securely completing your authentication request.'}>
       {waiting ? <T>Waiting for an authentication link. Open the newest email to continue.</T>
         : !error && !loadError && <T>One moment while we validate the link.</T>}
       <AuthMessage message={error} />
+      {!!error && <T>Confirming your email? Go back to sign in and try your password. If you still need verification, request a new email. For a password reset, start again in the same browser or app.</T>}
       {complete && loadError && <Button label="Retry opening workspace" onPress={retry} />}
       {(waiting || !!error) && (session
         ? <Button label="Return to workspace" onPress={() => router.replace(recoveryPending ? '/reset-password' : '/')} />

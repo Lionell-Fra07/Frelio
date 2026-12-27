@@ -9,14 +9,31 @@ const source = readFileSync(new URL('../src/config/supabase.ts', import.meta.url
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 });
-const evaluate = compileFunction(outputText, ['exports', 'require', 'process', 'console', 'localStorage']);
+const evaluate = compileFunction(outputText, ['exports', 'require', 'process', 'console', 'localStorage', '__DEV__']);
 
-function load(env) {
+function load(env, dev = true) {
   const config = {};
   evaluate(config, name => name === '@supabase/supabase-js' ? { createClient } : {},
-    { env }, { warn() {} }, undefined);
+    { env }, { warn() {} }, undefined, dev);
   return config;
 }
+
+test('preview only connects to beta, even with a valid key and another approved-looking URL', () => {
+  const beta = 'https://glrvpyvyiprhsfyhuhzh.supabase.co';
+  const other = 'https://fixtureproject000001.supabase.co';
+  const configured = (target, url, dev = false) => load({
+    EXPO_PUBLIC_APP_ENV: target, EXPO_PUBLIC_SUPABASE_URL: url,
+    EXPO_PUBLIC_SUPABASE_KEY: 'sb_publishable_fixture',
+  }, dev).isSupabaseConfigured;
+  assert.ok(configured('preview', beta));
+  assert.ok(configured('production', other));
+  assert.ok(!configured('production', beta));
+  assert.ok(!configured('preview', other));
+  assert.ok(!configured('preview', other, true));
+  assert.ok(!configured('development', other, true));
+  assert.ok(!configured(undefined, other, true));
+  assert.ok(!configured(undefined, beta));
+});
 
 test('invalid Expo settings leave routes importable with authentication disabled', () => {
   for (const url of [undefined, 'http://<LAPTOP_IPV4>:54321', 'http://[', 'ftp://example.test']) {

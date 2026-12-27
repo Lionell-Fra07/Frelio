@@ -177,7 +177,7 @@ async function mountAssistant(t, overrides, dark = false) {
   const modules = {
     react: React, 'react/jsx-runtime': jsx, expo: { uuid: { v4: randomUUID } },
     'expo-clipboard': { setStringAsync: async value => { ui.copied = value; return true; } },
-    'expo-blur': { BlurView: view },
+    '@/components/ui/SurfaceBlur': { BlurView: view },
     'react-native': { View: view, ScrollView: view, KeyboardAvoidingView: view, Platform: { OS: 'ios' },
       Keyboard: { isVisible: () => false, dismiss() { ui.dismissed = true; }, addListener: listen },
       AppState: { addEventListener: () => ({ remove() {} }) }, BackHandler: { addEventListener: listen },

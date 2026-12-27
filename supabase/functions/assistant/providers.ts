@@ -48,7 +48,11 @@ export function topicFor(prompt: string): Topic | 'previous' {
 export class MockAIProvider implements AIProvider {
   readonly name = 'mock';
 
-  async respond({ topic, facts, prompt, report }: AIInput): Promise<string> {
+  respond(input: AIInput): Promise<string> {
+    return Promise.resolve().then(() => this.render(input));
+  }
+
+  private render({ topic, facts, prompt, report }: AIInput): string {
     if (report) {
       const lines = report.rows.map((r) =>
         [

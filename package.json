@@ -2,6 +2,11 @@
   "name": "frelio",
   "version": "1.0.0",
   "main": "expo-router/entry",
+  "expo": {
+    "autolinking": {
+      "android": { "exclude": ["expo-blur"] }
+    }
+  },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
     "@expo/ui": "~58.2.1",

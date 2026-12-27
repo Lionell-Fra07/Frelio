@@ -15,6 +15,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.window = { HTMLIFrameElement: class {} };
 globalThis.__DEV__ = false;
 const launch = 'exp://127.0.0.1:8081/--/';
+const webLaunch = 'https://frelio-beta-951e.netlify.app/';
 const signup = launch + 'auth/callback#access_token=dummy&refresh_token=dummy&type=signup';
 const confirmed = { user: { id: 'new-user' } };
 const response = session => ({ data: { session }, error: null });
@@ -51,13 +52,15 @@ async function app(t, { path = '/sign-in', initial = launch, link = launch, os =
   const empty = () => null;
   const exchangeOnce = () => { state.calls++; return exchange.promise; };
   const client = {
+    signUp: input => state.register(input),
     startAutoRefresh: empty, stopAutoRefresh: empty,
     getSession: () => boot.promise,
     onAuthStateChange(fn) {
       state.emit = fn;
       return { data: { subscription: { unsubscribe() {} } } };
     },
-    setSession: exchangeOnce, exchangeCodeForSession: exchangeOnce, verifyOtp: exchangeOnce,
+    setSession: exchangeOnce, exchangeCodeForSession: exchangeOnce,
+    verifyOtp: input => { state.otp = input; return exchangeOnce(); },
   };
   function Stack({ children }) {
     // Only expose screens declared by the root whose actual guard passes.
@@ -90,7 +93,7 @@ async function app(t, { path = '/sign-in', initial = launch, link = launch, os =
         return { remove: () => listeners.delete(listener) };
       },
       useLinkingURL: () => state.link, getInitialURL: async () => initial, clearInitialURL: empty,
-      createURL: path => launch + path,
+      createURL: path => (os === 'web' ? webLaunch : launch) + path,
       parse(raw) {
         const url = new URL(raw);
         return { scheme: url.protocol.slice(0, -1), hostname: url.hostname, path: url.pathname.slice(1) };
@@ -134,6 +137,88 @@ async function app(t, { path = '/sign-in', initial = launch, link = launch, os =
   await state.render();
   return state;
 }
+
+test('beta signup normalizes only case and whitespace and safely explains hook denials', async t => {
+  const a = await app(t, { os: 'web' });
+  await a.render(() => a.boot.resolve(response(null)));
+  for (const [status, message, expected] of [
+    [403, 'Registration is restricted to invited beta accounts.', /exact email address/],
+    [403, 'private policy details', /Could not complete registration/],
+    [429, 'private quota details', /Wait a few minutes/],
+    [500, 'private SMTP details', /temporarily unavailable/],
+  ]) {
+    a.register = input => {
+      assert.equal(input.email, 'member+qa@example.test');
+      assert.equal(input.options.emailRedirectTo, webLaunch + 'auth/callback');
+      return { error: Object.assign(new Error(message), { status, code: 'unknown' }) };
+    };
+    const result = await a.auth.signUp('  Member+QA@Example.Test  ', 'fixture-pass');
+    assert.match(result.error, expected);
+    assert.doesNotMatch(result.error, /private|example.test|fixture-pass/);
+  }
+});
+
+test('HTTPS confirmation exchanges a PKCE code once and opens the signed-in workspace', async t => {
+  const link = webLaunch + 'auth/callback?code=fixture';
+  const a = await app(t, { os: 'web', path: '/auth/callback', initial: link, link });
+  await a.render(() => a.boot.resolve(response(null)));
+  await a.render(() => a.exchange.resolve(response(confirmed)));
+  assert.equal(a.calls, 1);
+  assert.equal(a.screen, '/');
+});
+
+const proof = 'pkce_' + 'a'.repeat(56);
+const signupLink = webLaunch + 'auth/callback#token_hash=' + proof + '&type=signup';
+
+test('a fresh browser verifies only the beta signup proof and enters the workspace', async t => {
+  const template = readFileSync(new URL('../supabase/templates/beta-confirmation.html', import.meta.url), 'utf8');
+  assert.ok(template.includes('{{ if eq .RedirectTo "' + webLaunch + 'auth/callback" }}'));
+  assert.ok(template.includes('href="{{ .ConfirmationURL }}"'));
+  const link = template.match(/href="([^"]+)"/)[1].replace('{{ .TokenHash }}', proof).replace('&amp;', '&');
+  assert.equal(link, signupLink);
+  const a = await app(t, { os: 'web', path: '/auth/callback', initial: link, link });
+  await a.render(() => a.boot.resolve(response(null)));
+  await a.render(() => a.exchange.resolve(response(confirmed)));
+  assert.deepEqual(a.otp, { type: 'signup', token_hash: proof });
+  assert.equal(a.calls, 1);
+  assert.equal(a.screen, '/');
+});
+
+test('a confirmation cannot replace an existing session', async t => {
+  const a = await app(t, { os: 'web', path: '/auth/callback', initial: signupLink, link: signupLink });
+  await a.render(() => a.boot.resolve(response(confirmed)));
+  assert.equal(a.calls, 0);
+  assert.match(a.message, /Sign out/);
+});
+
+for (const link of [signupLink.replace('#', '?'), signupLink.replace('signup', 'recovery'),
+  signupLink + '&next=elsewhere', signupLink + '&type=signup', signupLink.replace(proof, 'short')]) {
+  test('reject an unexpected beta signup payload ' + link.slice(-14), async t => {
+    const a = await app(t, { os: 'web', path: '/auth/callback', initial: link, link });
+    await a.render(() => a.boot.resolve(response(null)));
+    assert.equal(a.calls, 0);
+  });
+}
+
+test('HTTPS callbacks reject direct session fragments without an exchange', async t => {
+  const link = signup.replace(launch, webLaunch);
+  const a = await app(t, { os: 'web', path: '/auth/callback', initial: link, link });
+  await a.render(() => a.boot.resolve(response(null)));
+  assert.equal(a.calls, 0);
+  assert.equal(a.screen, '/auth/callback');
+});
+
+test('an HTTPS link opened without the original verifier stays signed out with safe guidance', async t => {
+  const link = webLaunch + 'auth/callback?code=fixture';
+  const a = await app(t, { os: 'web', path: '/auth/callback', initial: link, link });
+  await a.render(() => a.boot.resolve(response(null)));
+  const error = Object.assign(new Error('internal details'), { code: 'pkce_code_verifier_not_found' });
+  await a.render(() => a.exchange.resolve({ data: { session: null }, error }));
+  assert.equal(a.auth.status, 'unauthenticated');
+  assert.equal(a.title, 'Finish signing in');
+  assert.match(a.message, /browser where you requested/);
+  assert.doesNotMatch(a.message, /internal|fixture/);
+});
 
 test('iPhone warm resume: Router mounts first and only the runtime event has the fragment', async t => {
   globalThis.__DEV__ = true;

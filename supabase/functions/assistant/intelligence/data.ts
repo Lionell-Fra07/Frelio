@@ -51,7 +51,7 @@ export type Source = Dataset & { tool: Tool; prior?: Partial<Scope> };
 export class ToolError extends Error {}
 export const clean = (s: string) =>
   s
-    .replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/[^\x20-\uffff]|[\u202a-\u202e\u2066-\u2069]/g, ' ')
     .trim()
     .slice(0, 90);
 const named = (x: Entity) => uuid(x.id) && typeof x.name === 'string' && !!clean(x.name);

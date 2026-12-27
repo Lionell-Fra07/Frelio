@@ -60,6 +60,20 @@ function friendlyError(error: unknown, fallback = 'Something went wrong. Please 
   return fallback;
 }
 
+function registrationError(error: { status?: number; code?: string; message: string }) {
+  // The beta Auth hook currently returns code "unknown". Do not treat every
+  // 403 as a missing invitation or display raw Auth or SMTP diagnostics.
+  if (error.status === 403 && error.message === 'Registration is restricted to invited beta accounts.') {
+    return 'This beta is invitation only. Use the exact email address on your invitation or contact support.';
+  }
+  if (error.status === 429) return 'Too many attempts. Wait a few minutes before requesting another email.';
+  if (error.code === 'signup_disabled') return 'Registration is paused. Contact support for access.';
+  if (error.status && error.status >= 500) {
+    return 'Registration is temporarily unavailable. Check your inbox before trying again.';
+  }
+  return friendlyError(error, 'Could not complete registration. Check your details or contact support.');
+}
+
 function validateEmail(email: string) {
   return emailPattern.test(email.trim().toLowerCase());
 }
@@ -184,7 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       options: { emailRedirectTo: authRedirectUrl(), data: { full_name: name.trim() } },
     });
-    if (error) return { error: friendlyError(error) };
+    if (error) return { error: registrationError(error) };
     if (data.user?.identities && data.user.identities.length === 0) {
       return { error: 'An account with this email already exists.' };
     }
@@ -269,7 +283,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (session) return { type: 'verified', error: null };
       return { type: 'none', error: 'This link was already opened. Sign in or request a new link.' };
     }
-    if (!__DEV__ && authRedirectUrl().startsWith('frelio:') && !params.code) {
+    // The beta email template delivers only signup proofs to this fixed origin.
+    // Never accept session tokens, arbitrary OTP types or a query-string proof.
+    const webSignup = Platform.OS === 'web' &&
+      /^https:\/\/frelio-beta-951e\.netlify\.app\/auth\/callback#token_hash=[A-Za-z0-9_-]{32,256}&type=signup$/.test(url);
+    if (!__DEV__ && /^(frelio:|https:)/.test(authRedirectUrl()) && !params.code && !webSignup) {
       return { type:'none', error:'Request a new email and open it on this device.' };
     }
     let recovery = params.type === 'recovery';
@@ -285,6 +303,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           access_token: params.access_token,
           refresh_token: params.refresh_token,
         });
+      } else if (webSignup && params.token_hash) {
+        const current = await supabase.auth.getSession();
+        if (current.error || current.data.session) {
+          return { type: 'none', error: 'Sign out before opening a new account confirmation link.' };
+        }
+        result = await supabase.auth.verifyOtp({ token_hash: params.token_hash, type: 'signup' });
       } else if (params.token_hash && params.type) {
         const allowedTypes: EmailOtpType[] = ['email', 'recovery', 'invite', 'email_change', 'magiclink', 'signup'];
         if (!allowedTypes.includes(params.type as EmailOtpType)) {
@@ -307,7 +331,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (recovery) setRecoveryPending(true);
       return { type: recovery ? 'recovery' : 'verified', error: null };
     } catch (error) {
-      return { type: 'none', error: friendlyError(error, 'Could not sign you in. Request a new link and try again.') };
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'pkce_code_verifier_not_found') {
+        return { type: 'none', error: 'This link needs the app or browser where you requested it.' };
+      }
+      return { type: 'none', error: friendlyError(error, 'This link could not sign you in.') };
     }
   }, [applySession, consumedKey, session]);
 

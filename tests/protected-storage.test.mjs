@@ -43,6 +43,28 @@ const modules = {
   },
 };
 const api = {};
+test('browser retains only expiring PKCE state across tabs, never sessions or workspace data', async () => {
+  const web = {};
+  compileFunction(outputText, ['exports', 'require'])(web, name =>
+    name === 'react-native' ? { Platform: { OS: 'web' } } : modules[name]);
+  const data = new Map();
+  const store = { getItem: key => data.get(key), setItem: (k,v) => data.set(k,v), removeItem: key => data.delete(key) };
+  const a = web.sessionStorageAdapter(store), b = web.sessionStorageAdapter(store);
+  a.setItem('session', 'private');
+  a.setItem('flow-code-verifier','one-time');
+  assert.equal(data.size, 1);
+  assert.equal(a.getItem('session'), 'private');
+  assert.equal(b.getItem('session'), null);
+  assert.equal(b.getItem('flow-code-verifier'), 'one-time');
+  data.set('flow-code-verifier', JSON.stringify({value:'old',expires:1}));
+  assert.equal(b.getItem('flow-code-verifier'), null);
+  assert.equal(data.size, 0);
+  const workspace = web.browserWorkspace();
+  await workspace.setItem('ledger','financial');
+  assert.equal(await web.browserWorkspace().getItem('ledger'), null);
+  await workspace.multiRemove(['ledger']);
+  assert.equal(await workspace.getItem('ledger'), null);
+});
 compileFunction(outputText, ['exports', 'require'])(api, (name) => modules[name]);
 test('native session adapter migrates large plaintext once, checks slots and clears only its session', async () => {
   const old = 'sensitive'.repeat(1000);

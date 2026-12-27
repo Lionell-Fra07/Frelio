@@ -1,0 +1,4 @@
+/help /help.html 200
+/auth/fallback /help.html 200
+/privacy /legal 302
+/* /index.html 200

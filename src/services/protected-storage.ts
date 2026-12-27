@@ -50,8 +50,50 @@ export async function unseal(scope: string, raw: string, slot = scope) {
   return value;
 }
 
+// Never write browser sessions or business records to persistent storage.
+export function browserWorkspace() {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => Promise.resolve(values.get(key) ?? null),
+    setItem(key: string, value: string) {
+      values.set(key, value);
+      return Promise.resolve();
+    },
+    multiRemove(keys: string[]) {
+      keys.forEach(key => values.delete(key));
+      return Promise.resolve();
+    },
+  };
+}
+
 export function sessionStorageAdapter(storage: Storage) {
-  if (!native) return storage;
+  if (!native) {
+    // A verification email may open another tab. Only the short-lived PKCE
+    // verifier crosses tabs. Reloading a page requires a fresh sign-in.
+    const memory = new Map<string, string>();
+    return {
+      getItem(slot: string) {
+        if (!slot.endsWith('-code-verifier')) return memory.get(slot) ?? null;
+        const raw = storage.getItem(slot);
+        if (!raw) return null;
+        try {
+          const { value, expires } = JSON.parse(raw);
+          if (typeof value === 'string' && Number.isFinite(expires) && expires > Date.now()) return value;
+        } catch { /* discard a damaged verifier */ }
+        storage.removeItem(slot);
+        return null;
+      },
+      setItem(slot: string, value: string) {
+        if (slot.endsWith('-code-verifier')) {
+          storage.setItem(slot, JSON.stringify({ value, expires: Date.now() + 3600000 }));
+        } else memory.set(slot, value);
+      },
+      removeItem(slot: string) {
+        memory.delete(slot);
+        storage.removeItem(slot);
+      },
+    };
+  }
   return {
     async getItem(slot: string) {
       const raw = storage.getItem(slot);

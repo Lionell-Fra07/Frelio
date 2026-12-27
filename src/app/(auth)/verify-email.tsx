@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Platform } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { Button, T } from '@/components/ui/primitives';
 import { AuthFooter, AuthMessage, AuthShell } from '@/components/auth/AuthShell';
@@ -29,12 +30,14 @@ export default function VerifyEmail() {
     setLoading(false);
     if (result.error) setError(result.error);
     else if (result.session) setMessage('Your email is verified. Opening Frelio…');
-    else setMessage('Open the verification link from your email, then return here.');
+    else setMessage('If you opened the confirmation link, go back to sign in and enter your password.');
   };
   return (
     <AuthShell title="Check your email" subtitle="Verify your email address to finish setting up Frelio.">
       <T>
-        We sent a verification link to {email || 'your email address'}. The link opens Frelio and signs you in securely.
+        We sent a verification link to {email || 'your email address'}. {Platform.OS === 'web'
+          ? 'Open the newest link to sign in where you open it. Keep the link private.'
+          : 'Open it on this device in Frelio.'}
       </T>
       <AuthMessage message={error} />
       <AuthMessage message={message} success />
