@@ -1,5 +1,16 @@
 # Frelio authentication setup
 
+## Approving one external beta tester
+
+1. Confirm the exact inbox privately with the tester. Open the [beta SQL Editor](https://supabase.com/dashboard/project/glrvpyvyiprhsfyhuhzh/sql/new) as the founder and verify project ref `glrvpyvyiprhsfyhuhzh`. Use the postgres role.
+2. Paste [approve.sql](supabase/beta/approve.sql) into a private query. In that copy alone, change `btrim('')` to e.g. `btrim('tester@example.org')` using the real address. Double any embedded single quote. Run once. Success with no rows means the hook accepted the address. Repeating is safe. Case and outer spaces are normalized, plus aliases are distinct. Keep addresses out of source control and shared queries.
+3. Approval sends no mail and creates no account. Give the tester the [beta site](https://frelio-beta-951e.netlify.app/) or beta Android build. Have them choose Sign up with that exact address, then open the newest confirmation privately. On web, open in a signed-out browser. That browser gets the session and reload requires sign-in. On Android use the same installation that initiated signup. Existing users should sign in or reset their password.
+4. Check that the tester reaches their own dashboard, signs out and signs back in. Removing an invitation only blocks future registration. It does not revoke existing sessions or accounts.
+
+Keep Before User Created pointed at `beta_access.before_signup`, email confirmation enabled and custom SMTP active. Never push the local development config to beta. The exact returns are `https://frelio-beta-951e.netlify.app/auth/callback` and `frelio://auth/callback`. Retain the [web signup template](supabase/templates/beta-confirmation.html) from [FR-BETA-001](docs/FR-BETA-001.md) and native PKCE.
+
+Before group onboarding, verify Brevo sender status, free quota and disabled link tracking. Budget for resends and resets within the observed 30 Auth emails/hour and one-minute interval. Pilot one approved external inbox first, including spam placement and cold and warm Android opens. Never collect passwords or confirmation links.
+
 Frelio now uses Supabase Auth for email/password accounts. New workspaces are empty and hydrate the profile from the authenticated Supabase user. Business-table synchronization remains schema-dependent and is not fabricated when the project schema is unavailable.
 
 ## Architecture

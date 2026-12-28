@@ -9,6 +9,32 @@ import { localStack, mount, ledger, clients } from './workspace-harness.mjs';
 
 const local = { skip: !process.env.FRELIO_LOCAL_ANON_KEY };
 
+test('duplicate signup and account switching retain separate personal workspaces', local, async t => {
+  const { db, account, query } = await localStack(t);
+  const workspace = () => query(db.from('workspaces').select('id,owner_id').single());
+  const logout = async () => {
+    await query(db.auth.signOut());
+    assert.equal((await query(db.auth.getSession())).session, null);
+  };
+  const a = await account();
+  const first = await workspace();
+  assert.equal(first.owner_id, a.user.id);
+  await logout();
+  const duplicate = await db.auth.signUp({ ...a.credentials, password: randomUUID() + 'Aa1!' });
+  assert.equal(duplicate.data.session, null);
+  assert.ok(duplicate.error?.code === 'user_already_exists' || duplicate.data.user?.identities?.length === 0);
+  const b = await account();
+  const second = await workspace();
+  assert.equal(second.owner_id, b.user.id);
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(await query(db.from('workspaces').select('id').eq('id', first.id)), []);
+  await logout();
+  await query(db.auth.signInWithPassword(a.credentials));
+  assert.deepEqual(await workspace(), first);
+  assert.deepEqual(await query(db.from('workspaces').select('id').eq('id', second.id)), []);
+  await logout();
+});
+
 test('new personal account resumes setup, creates linked work and retains preferences', local, async t => {
   const { db, query, account } = await localStack(t);
   const { user, credentials } = await account('Sam Jones');
