@@ -18,6 +18,16 @@ try {
     $env:FRELIO_TEST_AI = '1'
     node --test --test-concurrency=2 'tests/*.test.mjs'
     if ($LASTEXITCODE) { throw 'App tests failed.' }
+    # Exercise the beta overlay and the founder's exact approval script without persisting either.
+    $overlay = (Get-Content -Raw supabase/beta/access.sql) -replace 'commit;\s*$', ''
+    if (!$overlay -or $overlay -match 'commit;') { throw 'Expected a transactional beta overlay.' }
+    $approve = (Get-Content -Raw supabase/beta/approve.sql).Replace("btrim('')", "btrim(' Invited@Example.test ')")
+    $checks = Get-Content -Raw supabase/beta/access-test.sql
+    if ($checks -notmatch 'rollback;\s*$') { throw 'Expected beta checks to roll back.' }
+    $premium = Get-Content -Raw supabase/beta/20261228170651_beta_assistant_access.sql
+    $entitlements = Get-Content -Raw supabase/beta/premium-test.sql
+    "$overlay`n$approve`n$approve`n$premium`n$entitlements`n$checks" | docker exec -i supabase_db_Frelio psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres
+    if ($LASTEXITCODE) { throw 'Beta invitation checks failed.' }
     $suites = Get-ChildItem 'supabase/tests' -Filter '*.sql' | ForEach-Object { $_.FullName }
     & $SupabaseCli test db @suites
     if ($LASTEXITCODE) { throw 'Local SQL tests failed.' }
