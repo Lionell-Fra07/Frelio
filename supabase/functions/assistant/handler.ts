@@ -35,7 +35,27 @@ interface Config {
   url: string;
   anon: string;
   service: string;
+  workspaceBeta?: boolean;
 }
+
+export function assistantConfig(env: (key: string) => string | undefined): Config | null {
+  const url = env('SUPABASE_URL');
+  if (url !== 'https://glrvpyvyiprhsfyhuhzh.supabase.co') return localConfig(env);
+  const anon = env('SUPABASE_ANON_KEY');
+  const service = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!anon || !service || !env('DENO_DEPLOYMENT_ID') || env('FRELIO_AI_DISABLED') === 'true' ||
+      !['mock', 'workspace'].includes(env('FRELIO_AI_PROVIDER') ?? 'workspace')) return null;
+  return { url, anon, service, workspaceBeta: true };
+}
+
+const questions = new Set([
+  'which tasks are overdue', 'how much is outstanding on invoices', "what's due in the next 7 days",
+  'how much revenue came in this month', 'what have i spent this month', 'how are my projects progressing',
+  'help me plan my week', 'client revenue', 'revenue by client', 'which clients contributed the most revenue',
+  'outstanding invoices', 'unpaid invoices', 'upcoming deadlines', 'project deadlines', 'upcoming project deadlines',
+  'monthly revenue', 'monthly expenses', 'expenses', 'revenue', 'overdue tasks', 'project progress',
+  'task priorities', 'what should i prioritise', 'what should i prioritize', 'order my tasks',
+]);
 
 export function localConfig(env: (key: string) => string | undefined): Config | null {
   const url = env('SUPABASE_URL');
@@ -158,11 +178,12 @@ async function bounded<T>(ms: number, run: (signal: AbortSignal) => Promise<T>):
 
 export function createHandler(
   config: Config | null,
-  provider: AIProvider = new MockAIProvider(),
+  adapter: AIProvider = new MockAIProvider(),
   transport: typeof fetch = fetch,
   providerMs = 8000,
 ) {
   // Bound direct reads separately from the durable monthly and burst counters for chat.
+  const provider = config?.workspaceBeta ? new MockAIProvider() : adapter;
   const reports = new Map<string, { since: number; count: number }>();
   function acceptRead(id: string) {
     const now = Date.now();
@@ -217,6 +238,12 @@ export function createHandler(
         return res.ok ? res.json() : null;
       });
       if (!isId(user?.id) || user.is_anonymous) return fail('unauthorized', 401);
+      if (config.workspaceBeta) {
+        if (!user.email_confirmed_at || !user.email) return fail('unauthorized', 401);
+        if (input.action === 'send' &&
+            !questions.has(input.message.toLowerCase().replaceAll('’', "'").replace(/\s+/g, ' ').replace(/[?.]$/, '')))
+          return fail('unsupported', 422);
+      }
       const scope = { p_workspace: input.workspaceId, p_conversation: input.conversationId ?? null };
       const owner = { p_workspace: input.workspaceId, p_user: user.id };
       if (input.action === 'brief') {
@@ -269,6 +296,10 @@ export function createHandler(
       let snapshot: Snapshot | Report;
       const prompt: string = reserved.original ?? input.message;
       try {
+        if (config.workspaceBeta && reserved.topic === 'general') {
+          await rpc('ai_finish', { ...turn, p_prompt: null, p_answer: null });
+          return fail('unsupported', 422);
+        }
         if (reserved.topic === 'report') {
           snapshot = await execute(
             { tool: requested ?? 'resume', prompt, regenerate: !!input.sourceId },

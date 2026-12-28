@@ -79,7 +79,7 @@ function Toolbar({ chat }: { chat: AssistantState }) {
           {home && chat.data?.title ? chat.data.title : titles[chat.panel]}
         </T>
         <T variant="small" color={p.teal}>
-          Local · Mock mode
+          {chat.workspaceBeta ? 'Workspace Assistant — Beta' : 'Local · Mock mode'}
         </T>
       </View>
       {home && chat.data && (
@@ -320,8 +320,8 @@ export default function Assistant() {
           <T variant="title">Frelio Assistant</T>
           <T muted>
             {!assistantEnabled
-              ? 'AI is unavailable in this build. You can still track projects, invoices and expenses from the other tabs.'
-              : 'Open a synced personal workspace to use the local assistant.'}
+              ? 'The assistant is unavailable in this build.'
+              : 'Open a synced personal workspace to use the assistant.'}
           </T>
         </View>
       )}

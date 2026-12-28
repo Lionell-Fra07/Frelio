@@ -1,10 +1,43 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { assistantConfig, createHandler } from '../supabase/functions/assistant/handler.ts';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { compile, invoices, ledger, localStack } from './workspace-harness.mjs';
 
 const local = { skip: process.env.FRELIO_TEST_AI !== '1' || !process.env.FRELIO_LOCAL_ANON_KEY };
+
+test('beta handler uses only verified Supabase reads and persisted deterministic reports', local, async t => {
+  const a = await setup(t), b = await setup(t);
+  a.tier('premium');
+  const env = {
+    SUPABASE_URL: 'https://glrvpyvyiprhsfyhuhzh.supabase.co', DENO_DEPLOYMENT_ID: 'fixture',
+    SUPABASE_ANON_KEY: process.env.FRELIO_LOCAL_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: execFileSync('docker', ['exec','supabase_studio_Frelio','printenv','SUPABASE_SERVICE_KEY'], {encoding:'utf8'}).trim(),
+  };
+  const config = assistantConfig(k => env[k]);
+  assert.equal(config?.workspaceBeta, true);
+  assert.equal(assistantConfig(k => k === 'SUPABASE_URL' ? 'https://other.supabase.co' : env[k]), null);
+  const handler = createHandler(config, { respond() { throw Error('Unexpected adapter'); } }, (url, options) => {
+    assert.equal(new URL(url).origin, env.SUPABASE_URL);
+    return fetch('http://127.0.0.1:54321' + new URL(url).pathname, options);
+  });
+  const token = (await a.db.auth.getSession()).data.session.access_token;
+  const send = (message, workspaceId = a.workspaceId, jwt = token) => handler(new Request('http://localhost', {
+    method:'POST', headers:{ Authorization:'Bearer ' + jwt, 'Content-Type':'application/json' },
+    body: JSON.stringify({action:'send', message, workspaceId, requestId:randomUUID()}),
+  }));
+  assert.equal((await send('Revenue', a.workspaceId, 'expired')).status, 401);
+  assert.equal((await send('Write a proposal about revenue')).status, 422);
+  assert.equal((await send('Outstanding invoices', b.workspaceId)).status, 404);
+  for (const message of ['Client revenue','Task priorities','Outstanding invoices','Upcoming project deadlines','Monthly expenses','Monthly revenue']) {
+    const response = await send(message);
+    const data = await response.json();
+    assert.equal(response.status, 200, message + ' ' + data.error);
+    assert.notEqual(data.snapshot.topic, 'general');
+    assert.equal((await a.query(a.history(data.conversationId))).messages[1].content, data.answer);
+  }
+});
 const sql = statement => execFileSync('docker', ['exec', 'supabase_db_Frelio', 'psql', '-XqAt',
   '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-c', statement], { encoding: 'utf8' }).trim();
 
@@ -31,6 +64,19 @@ async function rejected(promise, status, reason) {
   assert.equal(error?.context?.status, status);
   if (reason) assert.deepEqual(await error.context.json(), { error: reason });
 }
+
+test('local mock answers general questions and keeps empty workspace results in history', local, async t => {
+  const a = await setup(t);
+  const first = await a.query(a.send('Help with a proposal'));
+  assert.equal(first.provider, 'mock');
+  assert.match(first.answer, /Start your proposal/);
+  const next = await a.query(a.send('Outstanding invoices', first.conversationId));
+  assert.deepEqual(next.snapshot.rows, []);
+  const saved = await a.query(a.history(first.conversationId));
+  assert.deepEqual(saved.messages.map(m => m.content), [first.prompt, first.answer, next.prompt, next.answer]);
+  await a.query(a.db.auth.signOut());
+  await rejected(a.history(first.conversationId), 401);
+});
 
 test('local AI verifies Auth, pins both owners, persists pairs, and blocks forged RPCs and replays', local, async t => {
   const a = await setup(t);

@@ -31,6 +31,7 @@
       "android": { "buildType": "apk", "credentialsSource": "remote" },
       "env": {
         "EXPO_NO_DOTENV": "1",
+        "EXPO_PUBLIC_WORKSPACE_ASSISTANT": "beta",
         "EXPO_PUBLIC_APP_ENV": "preview",
         "EXPO_PUBLIC_SUPABASE_URL": "https://glrvpyvyiprhsfyhuhzh.supabase.co",
         "FRELIO_APPROVED_HOST": "glrvpyvyiprhsfyhuhzh.supabase.co",

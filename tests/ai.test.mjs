@@ -147,7 +147,7 @@ test('mobile service pins the original token and discards a late reply on accoun
   assert.equal(load().assistantEnabled, false);
 });
 
-async function mountAssistant(t, overrides, dark = false) {
+async function mountAssistant(t, overrides, dark = false, platform = 'ios') {
   const root = createRoot({ nodeType: 11, addEventListener() {}, ownerDocument: { addEventListener() {} } });
   t.after(async () => { await act(() => root.unmount()); });
   const state = { mode: 'personal', clientWorkspaceId: workspaceId };
@@ -178,7 +178,7 @@ async function mountAssistant(t, overrides, dark = false) {
     react: React, 'react/jsx-runtime': jsx, expo: { uuid: { v4: randomUUID } },
     'expo-clipboard': { setStringAsync: async value => { ui.copied = value; return true; } },
     '@/components/ui/SurfaceBlur': { BlurView: view },
-    'react-native': { View: view, ScrollView: view, KeyboardAvoidingView: view, Platform: { OS: 'ios' },
+    'react-native': { View: view, ScrollView: view, KeyboardAvoidingView: view, Platform: { OS: platform },
       Keyboard: { isVisible: () => false, dismiss() { ui.dismissed = true; }, addListener: listen },
       AppState: { addEventListener: () => ({ remove() {} }) }, BackHandler: { addEventListener: listen },
       TextInput: props => { ui.input = props; return null; }, StyleSheet: {},
@@ -190,7 +190,8 @@ async function mountAssistant(t, overrides, dark = false) {
     'react-native-reanimated': { __esModule: true, default: { View: view } },
     '@/constants/theme': theme,
     '@/components/ui/Icon': { Icon: () => null, Mark: () => null }, '@/components/ui/motion': {},
-    '@/components/ui/primitives': { Card: view, Back: () => null, Section: () => null, layout: {},
+    '@/components/ui/primitives': { Card: view, Back: () => null,
+      Section: ({action, onPress}) => button({label: action, onPress}), layout: {},
       Tap: button, Button: button, Row: ({ title, onPress }) => button({ label: title, onPress }),
       T: ({ children }) => { ui.labels.push(Array.isArray(children) ? children.join('') : children); return null; } },
     '@/components/ui/fields': { Field: props => { ui.field = props; return null; } },
@@ -224,6 +225,85 @@ async function mountAssistant(t, overrides, dark = false) {
   await ui.render();
   return ui;
 }
+
+for (const tier of ['free', 'pro', 'premium']) {
+  test('beta suggestions respect the effective ' + tier + ' assistant tier', async t => {
+    const ui = await mountAssistant(t, ({ history, owner }) => ({
+      workspaceBeta: true,
+      briefing: async () => ({rows: []}),
+      history: async (_, id) => {
+        const data = history(owner, id);
+        data.usage.tier = tier;
+        if (id) data.messages[1].snapshot = {topic: 'revenue', asOf:'2026-12-21', rows:[]};
+        return data;
+      },
+    }));
+    await ui.tap('All topics');
+    assert.equal(ui.actions.has('Client revenue · Pro+'), tier !== 'free');
+    assert.equal(ui.actions.has('Weekly briefing'), tier !== 'free');
+    assert.equal(ui.actions.has('Task priorities · Premium'), tier === 'premium');
+    assert.equal(ui.actions.has('Monthly summary'), tier === 'premium');
+    await ui.tap('Open A title');
+    for (const prompt of ['Refresh those figures','Only USD','Compare that to last month','Which clients contributed the most?'])
+      assert.equal(ui.actions.has(prompt), false);
+    for (const prompt of ['What’s due in the next 7 days?', 'How much revenue came in this month?'])
+      assert.ok(ui.actions.has(prompt));
+  });
+}
+
+test('hosted welcome and follow-up prompts pass validation before the quota check', async () => {
+  const {topics} = compile('components/assistant/BusinessResponse.tsx', {
+    '../../../supabase/functions/_shared/assistant': await import('../supabase/functions/_shared/assistant.ts'),
+  });
+  const handler = createHandler({...config, workspaceBeta:true}, undefined, async url =>
+    Response.json(url.endsWith('/user') ? {id:user,email:'fixture@example.test',email_confirmed_at:'confirmed'} : {error:'month_limit'}));
+  for (const message of [...Object.values(topics).map(t => t.prompt),'Client revenue','Task priorities','Help me plan my week']) {
+    assert.equal((await handler(request({message}))).status, 429, message);
+  }
+});
+
+for (const platform of ['web', 'android']) {
+  test(platform + ' beta labels reports, offers plan-aware questions and allows editing unsupported requests', async t => {
+    const ui = await mountAssistant(t, ({ AssistantError }) => ({
+      workspaceBeta: true,
+      send: async () => { throw new AssistantError('unsupported'); },
+    }), false, platform);
+    assert.ok(ui.labels.includes('Workspace Assistant — Beta'));
+    assert.ok(ui.labels.some(value => String(value).includes('No language model')));
+    await act(async () => ui.input.onChangeText('Write a story'));
+    await ui.tap('Send question');
+    assert.ok(ui.labels.some(value => String(value).includes('Use a listed workspace question')));
+    await ui.tap('Edit question');
+    assert.equal(ui.input.value, 'Write a story');
+    await ui.tap('Open A title');
+    assert.ok(ui.labels.includes('Workspace report'));
+    assert.ok(!ui.labels.includes('Mock reply'));
+  });
+  test(platform + ' submits a question and displays a labelled mock answer', async t => {
+    const ui = await mountAssistant(t, () => ({
+      send: async (prompt, signal, conversation, requestId) => {
+        assert.equal(conversation, undefined);
+        const snapshot = { topic: 'general', rows: [], asOf: '2026-12-21' };
+        const answer = await new MockAIProvider().respond({ prompt, topic: 'general', facts: snapshot }, signal);
+        return { requestId, conversationId: 'one', prompt, answer, snapshot, provider: 'mock',
+          createdAt: '2026-12-21', usage: { used: 2, limit: 5, tier: 'free' } };
+      },
+    }), false, platform);
+    await act(async () => ui.input.onChangeText('Help with a proposal'));
+    await ui.tap('Send question');
+    assert.ok(ui.labels.includes('Mock reply'));
+    assert.match(ui.labels.join(' '), /Start your proposal/);
+    assert.equal(ui.input.value, '');
+  });
+}
+
+test('expired session during initial history load gives sign-in guidance', async t => {
+  const ui = await mountAssistant(t, ({ AssistantError }) => ({
+    history: async () => { throw new AssistantError('unauthorized'); },
+  }));
+  assert.ok(ui.labels.includes('Sign in again to use the assistant.'));
+  assert.equal(ui.actions.has('Send question'), false);
+});
 
 test('assistant screen labels mock mode, reopens history and clears a pending turn on account switch', async t => {
   let pending, finish;

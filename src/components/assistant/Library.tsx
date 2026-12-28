@@ -90,6 +90,8 @@ export function Welcome({ chat, name }: Props & { name: string }) {
     ...new Set([...active.slice(1), 'revenue' as const, 'deadlines' as const, ...keys]),
   ].filter((k) => k !== focus);
   const ask = (prompt: string) => (chat.allowed ? chat.send(prompt) : chat.show('plans'));
+  const advanced = !chat.workspaceBeta || (data.usage.enabled && data.usage.tier !== 'free');
+  const premium = !chat.workspaceBeta || (data.usage.enabled && data.usage.tier === 'premium');
   return (
     <Animated.View entering={appear} style={{ gap: 20, paddingTop: 12 }}>
       <View style={{ gap: 5 }}>
@@ -97,7 +99,7 @@ export function Welcome({ chat, name }: Props & { name: string }) {
           {greeting}
           {first && !chat.privateWelcome ? ', ' + first : ''}
         </T>
-        <T muted>What would you like to work on?</T>
+        <T muted>{chat.workspaceBeta ? 'Choose a listed question for a read-only report from synced records. No language model or general chat.' : 'What would you like to work on?'}</T>
       </View>
       <Tap
         card
@@ -145,31 +147,37 @@ export function Welcome({ chat, name }: Props & { name: string }) {
             icon="calendar"
             onPress={() => chat.briefing('get_daily_briefing')}
           />
-          <Button
+          {advanced && <Button
             secondary
             label="Business insights"
             icon="chart"
             onPress={() => chat.briefing('get_business_insights')}
-          />
-          {more && (
+          />}
+          {more && advanced && (
             <>
               <Button
                 secondary
                 label="Weekly briefing"
                 onPress={() => chat.briefing('get_weekly_briefing')}
               />
-              <Button
+              {premium && <Button
                 secondary
                 label="Monthly summary"
                 onPress={() => chat.briefing('get_monthly_summary')}
-              />
+              />}
             </>
           )}
         </View>
         <T muted variant="small">
-          Reports use no AI requests. Availability depends on your plan.
+          Briefing buttons use no chat requests. Availability depends on your plan.
         </T>
         <Section title="Ask Frelio" action={more ? 'Less' : 'All topics'} onPress={() => setMore(!more)} />
+        {more && chat.workspaceBeta && advanced && (
+          <View style={layout.wrap}>
+            <Button secondary label="Client revenue · Pro+" onPress={() => ask('Client revenue')} />
+            {premium && <Button secondary label="Task priorities · Premium" onPress={() => ask('Task priorities')} />}
+          </View>
+        )}
         <Card style={{ gap: 0, paddingVertical: 4 }}>
           {other.slice(0, more ? undefined : 3).map((key, i) => (
             <Tap
@@ -285,6 +293,7 @@ function Plans({ chat }: Props) {
         {usage.used} of {usage.limit} used · Resets {resetDate(usage.resetAt)} at 00:00 UTC
       </T>
       <Card>
+        <T variant="heading">Assistant access only</T>
         {(['free', 'pro', 'premium'] as Plan[]).map((tier) => (
           <View key={tier} style={layout.between}>
             <T variant="heading" color={tier === usage.tier ? p.teal : p.ink}>
@@ -296,12 +305,12 @@ function Plans({ chat }: Props) {
         ))}
       </Card>
       <T muted>
-        Daily briefings are included on Free. Pro adds insights, comparisons and weekly reports. Premium
-        adds monthly summaries, trends and priority ordering.
+        Daily briefings are included on Free. Pro adds insights, client revenue and weekly reports.
+        Premium adds monthly summaries and task priorities.
       </T>
       <T muted>
-        Each question or regeneration uses one request. Reading and managing conversations is free. These
-        plans are provisional. Upgrades are unavailable in development.
+        Each successful question or regeneration uses one request. Reading and managing conversations is free.
+        Refresh usage to check for changes to temporary access.
       </T>
       <Button
         secondary
@@ -362,8 +371,9 @@ export function Library({ chat }: Props) {
             </T>
           </Card>
           <T muted>
-            Mock replies use synced personal records. Questions, replies and summaries stay in local
-            Supabase until deleted. Copying puts a reply on your device clipboard.
+            {chat.workspaceBeta ? 'Questions and reports are saved in your beta account until deleted.' :
+              'Mock replies use synced personal records. Questions, replies and summaries stay in local Supabase until deleted.'}
+            {' '}Copying puts a reply on your device clipboard.
           </T>
           <Button secondary label="Usage and plans" onPress={() => chat.show('plans')} />
         </>

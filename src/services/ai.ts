@@ -19,8 +19,11 @@ function localBackend() {
   }
 }
 
-export const assistantEnabled = typeof __DEV__ !== 'undefined' && __DEV__ &&
-  process.env.EXPO_PUBLIC_DISABLE_ASSISTANT !== 'true' && localBackend();
+export const workspaceBeta = process.env.EXPO_PUBLIC_APP_ENV === 'preview' &&
+  process.env.EXPO_PUBLIC_SUPABASE_URL === 'https://glrvpyvyiprhsfyhuhzh.supabase.co' &&
+  process.env.EXPO_PUBLIC_WORKSPACE_ASSISTANT === 'beta';
+export const assistantEnabled = workspaceBeta || (typeof __DEV__ !== 'undefined' && __DEV__ &&
+  process.env.EXPO_PUBLIC_DISABLE_ASSISTANT !== 'true' && localBackend());
 
 export interface Conversation {
   id: string;
@@ -68,6 +71,7 @@ export interface Turn {
 }
 
 const reasons: Record<string, string> = {
+  unsupported: 'Use a listed workspace question like “Outstanding invoices” or “Monthly revenue”. General chat and editing are unavailable.',
   unauthorized: 'Sign in again to use the assistant.',
   entitlement: 'This report needs a different plan. No request was used.',
   invalid_range: 'Use two dates in YYYY-MM-DD format up to today, no more than 366 days apart.',
@@ -83,7 +87,7 @@ const reasons: Record<string, string> = {
   month_limit: 'This account has reached its monthly assistant limit.',
   timeout: 'The assistant timed out. Check recent conversations before resending.',
   provider_failure: 'The assistant could not answer. Try again.',
-  unavailable: 'Could not reach the local assistant. Check your connection and recent conversations.',
+  unavailable: 'Could not reach the assistant. Check your connection and recent conversations.',
 };
 
 export class AssistantError extends Error {
@@ -126,6 +130,7 @@ export function createAIService(userId: string, workspaceId: string) {
   }
 
   return {
+    workspaceBeta,
     history: (signal: AbortSignal, conversationId?: string, page: HistoryPage = {}) =>
       invoke<History>({ action: 'history', conversationId, ...page }, signal),
     briefing: (tool: Direct, signal: AbortSignal) => invoke<Report>({ action: 'brief', tool }, signal),

@@ -1,4 +1,4 @@
-import { createHandler, localConfig } from './handler.ts';
+import { createHandler, assistantConfig } from './handler.ts';
 
 // Supabase's Deno runtime supplies these globals. Keep the rest portable for offline tests.
 declare const Deno: {
@@ -6,4 +6,4 @@ declare const Deno: {
   serve(handler: (request: Request) => Promise<Response>): void;
 };
 
-Deno.serve(createHandler(localConfig(key => Deno.env.get(key))));
+Deno.serve(createHandler(assistantConfig(key => Deno.env.get(key))));

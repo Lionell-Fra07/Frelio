@@ -2,6 +2,10 @@
 module.exports = ({ config }) => {
   const env = process.env;
   const target = env.EXPO_PUBLIC_APP_ENV;
+  if (env.EXPO_PUBLIC_WORKSPACE_ASSISTANT &&
+      (target !== 'preview' || env.EXPO_PUBLIC_WORKSPACE_ASSISTANT !== 'beta')) {
+    throw Error('Workspace assistant requires the dedicated beta build.');
+  }
   const profile = env.EAS_BUILD_PROFILE;
   const expected = {
     development: 'development',

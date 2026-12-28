@@ -9,7 +9,7 @@ import { usePalette } from '@/hooks/use-theme';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import type { Message } from '@/services/ai';
 import type { AssistantState } from '@/services/use-assistant';
-import { BusinessResponse, followUps } from './BusinessResponse';
+import { BusinessResponse, followUps, topics } from './BusinessResponse';
 import { stamp } from './Library';
 
 function Question({ text }: { text: string }) {
@@ -27,6 +27,10 @@ function Reply({ message, question, chat, latest }: {
 }) {
   const p = usePalette();
   const details = message.snapshot && message.snapshot.topic !== 'general' ? message.snapshot : null;
+  // The beta accepts standalone questions only. Both of these are on every plan.
+  const suggestions = chat.workspaceBeta
+    ? [topics.deadlines.prompt, topics.revenue.prompt].filter(prompt => prompt !== question)
+    : followUps(message.snapshot);
   async function copy() {
     try {
       const copied = await Clipboard.setStringAsync(message.content, {
@@ -42,7 +46,7 @@ function Reply({ message, question, chat, latest }: {
       <View style={[layout.row, { flexWrap: 'wrap', gap: 7 }]}>
         <View style={{ backgroundColor: p.brand, padding: 4, borderRadius: 10 }}><Mark size={21} /></View>
         <T variant="label">Frelio</T>
-        <T variant="small" color={p.teal}>{message.provider === 'mock' ? 'Mock reply' : 'Assistant'}</T>
+        <T variant="small" color={p.teal}>{chat.workspaceBeta ? 'Workspace report' : message.provider === 'mock' ? 'Mock reply' : 'Assistant'}</T>
         <T variant="small" muted>{stamp(message.created_at)}</T>
       </View>
       {details ? <BusinessResponse snapshot={details} /> :
@@ -60,7 +64,7 @@ function Reply({ message, question, chat, latest }: {
           </Tap>
         )}
       </View>
-      {latest && !chat.pending && chat.allowed && followUps(message.snapshot).map(prompt => (
+      {latest && !chat.pending && chat.allowed && suggestions.map(prompt => (
         <Tap key={prompt} label={prompt} onPress={() => chat.send(prompt)}
           style={[layout.row, { minHeight: 44, alignSelf: 'flex-start', paddingHorizontal: 14,
             borderWidth: 1, borderColor: p.border, backgroundColor: p.surface, borderRadius: 18 }]}>
@@ -112,7 +116,7 @@ export function Transcript({ chat }: { chat: AssistantState }) {
             {chat.busy === 'thinking' && (
               <View style={[layout.row, { paddingBottom: 15 }]}>
                 <ActivityIndicator color={p.teal} />
-                <T muted accessibilityLiveRegion="polite">Preparing a mock reply…</T>
+                <T muted accessibilityLiveRegion="polite">{chat.workspaceBeta ? 'Checking synced records…' : 'Preparing a mock reply…'}</T>
               </View>
             )}
           </Animated.View>

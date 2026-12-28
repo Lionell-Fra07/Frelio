@@ -59,7 +59,7 @@ export function useAssistant(user: string, workspace: string) {
         setNotice(e.message);
       } else if (
         e instanceof AssistantError &&
-        ['ambiguous', 'clarify', 'invalid_range'].includes(e.code)
+        ['ambiguous', 'clarify', 'invalid_range', 'unsupported'].includes(e.code)
       ) {
         setPending(undefined);
         setFailure({ message: e.message, retry: dismiss, edit: true });
@@ -109,10 +109,10 @@ export function useAssistant(user: string, workspace: string) {
       .then((result) => {
         if (!controller.signal.aborted) setData(result);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!controller.signal.aborted)
           setFailure({
-            message: 'Could not load your workspace.',
+            message: error instanceof AssistantError ? error.message : 'Could not load your workspace.',
             retry: () => {
               setBusy('loading');
               setFailure(undefined);
@@ -259,6 +259,7 @@ export function useAssistant(user: string, workspace: string) {
   }
 
   return {
+    workspaceBeta: service.workspaceBeta,
     service,
     report,
     briefing,
