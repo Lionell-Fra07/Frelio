@@ -25,6 +25,9 @@ try {
     $checks = Get-Content -Raw supabase/beta/access-test.sql
     if ($checks -notmatch 'rollback;\s*$') { throw 'Expected beta checks to roll back.' }
     $premium = Get-Content -Raw supabase/beta/20261228170651_beta_assistant_access.sql
+    # Reproduce hosted defaults for the duration of this rolled-back test.
+    $premium += "`nrevoke select on all tables in schema public from service_role;`n"
+    $premium += Get-Content -Raw supabase/beta/20261228171618_beta_assistant_reads.sql
     $entitlements = Get-Content -Raw supabase/beta/premium-test.sql
     "$overlay`n$approve`n$approve`n$premium`n$entitlements`n$checks" | docker exec -i supabase_db_Frelio psql -X -v ON_ERROR_STOP=1 -U supabase_admin -d postgres
     if ($LASTEXITCODE) { throw 'Beta invitation checks failed.' }
